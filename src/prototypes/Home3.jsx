@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import {
   ShieldPlus, Lightbulb, Calendar, Wrench, BookOpen, ChevronDown, ChevronsDownUp, Bell, Search, Mic, Sparkles,
   Settings, CircleHelp, Users, Ban, Repeat1, Circle, CircleCheck, UserPlus, Split, FilePlus, ListX,
-  X, Command, Info, SearchX, Plus, ClipboardCheck, FileText, Pencil, ShieldCheck, ArrowUp, MailOpen, Wallet, CircleSlash, FileX, Gavel, RefreshCw, LayoutGrid, Trash2, Pause, Play, Zap, Clock, ArrowLeft, ThumbsUp, ThumbsDown, ExternalLink, Check, CircleAlert, ListChecks, HeartPulse, Code, Home, MessageSquare, ListFilter, ArrowUpDown, Plug, MoreHorizontal, Send, Stethoscope, Mail, ChevronLeft, ChevronRight, ArrowRight, Lock, PanelRightOpen, PanelRightClose,
+  X, Command, Info, SearchX, Plus, ClipboardCheck, FileText, Pencil, ShieldCheck, ArrowUp, MailOpen, Wallet, CircleSlash, FileX, Gavel, RefreshCw, LayoutGrid, Trash2, Pause, Play, Zap, Clock, ArrowLeft, ThumbsUp, ThumbsDown, ExternalLink, Check, CircleAlert, ListChecks, HeartPulse, Code, Home, MessageSquare, ListFilter, ArrowUpDown, Plug, MoreHorizontal, Send, Stethoscope, Mail, ChevronLeft, ChevronRight, ArrowRight, Lock, PanelRightOpen, PanelRightClose, Maximize2, Minimize2,
 } from "lucide-react";
 
 /* ============================================================
@@ -1912,7 +1912,7 @@ function SkillsCard({ skills, onManage }) {
   );
 }
 const SHOW_CONFIG = false; /* the configuration panel on the agent page is hidden for now */
-function AgentPage({ agent, claims, activity, dir, onUpdate, onRule, onApprove, onReview, onEdit, onChat, goClaims, notify, skills, onManageSkills, pickSkills, agents, cat, threads, onBack, onOpenThread, onNewThread, gen, onGen, goPA, pa, paStep, onPaAccept, focus, onFocused, embedded }) {
+function AgentPage({ agent, claims, activity, dir, onUpdate, onRule, onApprove, onReview, onEdit, onChat, goClaims, notify, skills, onManageSkills, pickSkills, agents, cat, threads, onBack, onOpenThread, onNewThread, gen, onGen, goPA, pa, paStep, onPaAccept, focus, onFocused, embedded, ruleTips, rules, onAddRule, onSkipRule, onDropRule }) {
   const [tab, setTab] = useState("tasks"); /* an agent opens on its Activity, the grouped table of its tasks */
   const [panelId, setPanelId] = useState(null);
   const [sel, setSel] = useState(() => new Set());
@@ -1954,6 +1954,20 @@ function AgentPage({ agent, claims, activity, dir, onUpdate, onRule, onApprove, 
             actions={tab === "threads" ? <button className="btn primary" onClick={() => onNewThread(agent)}>New thread</button> : <button className="btn primary" onClick={() => (agent.id === "prior-auth" ? goPA() : goClaims(agent.id))}>{agent.id === "prior-auth" ? "View in Prior Authorizations" : "View in Claims"}</button>}
             search={<label className="ds-search"><input aria-label={"Search " + (tab === "tasks" ? "activity" : "threads")} placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} /><Search size={16} /></label>}
           />
+          {tab === "tasks" && ((ruleTips || []).length > 0 || (rules || []).length > 0) && (
+            <div className="rl-box">
+              {(ruleTips || []).map((s) => (
+                <div key={s.type} className="rl-tip" role="status">
+                  <span className="rl-ic" aria-hidden="true"><Zap size={16} /></span>
+                  <div className="rl-tx"><b>Make it a rule?</b><span>You approved {s.n} {s.type.toLowerCase()} results from {agent.name} without changes. {agent.name} could approve these on its own, and you would still see each one in Done.{s.wait > 0 ? " It would also approve the " + s.wait + " waiting now." : ""}</span></div>
+                  <div className="rl-act"><button className="btn primary" onClick={() => onAddRule(s.type)}>Create rule</button><button className="btn-ter" onClick={() => onSkipRule(s.type)}>Not now</button></div>
+                </div>
+              ))}
+              {(rules || []).map((r) => (
+                <div key={r.type} className="rl-on"><Zap size={14} aria-hidden="true" /><span>Rule on: {agent.name} approves {r.type.toLowerCase()} results on its own.</span><button className="btn-ter" onClick={() => onDropRule(r.type)}>Turn off</button></div>
+              ))}
+            </div>
+          )}
           {tab === "threads" && (
             <div className="dt-box agd-box">
               <div className="dt-scroll">
@@ -2194,6 +2208,77 @@ function AttentionWidget({ items, count, more }) {
           ); })}</div>
         ) : <p className="ag-muted">All clear.</p>}
         {more && <button className="link ar-more" onClick={more.go}>{more.label}</button>}
+      </div>
+    </section>
+  );
+}
+const TI_COLORS = { "Payment Posting": "#e8984f", "Decision Pending": "#4bb0c9", "Unsubmitted": "#e9c862", "Rejections": "#d9575a", "Full Denials": "#5b62d1", "Partial Denials": "#f0c0bd", "Submission Errors": "#5fb27c", "Unresolved Balances": "#9d7fe0", "Decision Inconclusive": "#8aa1b8", "Packet Pending": "#c7a27a" };
+const TI_AV = { green: "#5b8a3c", teal: "#2c8c8c", orange: "#c26a1d", red: "#c0392b", cyan: "#1d8fb3", pink: "#c2477d", purple: "#7b4fc9", blue: "#3554d1" };
+function TeamInsights({ claims, agents, myGone, onClose, full, onFull }) {
+  const [measure, setMeasure] = useState("count"), [slice, setSlice] = useState("member"), [segment, setSegment] = useState("status");
+  const people = AGENTS.filter((a) => a.kind === "person"), bots = agents || [];
+  const isOpen = (c) => !(c.work && (c.work.state === "approved" || c.work.state === "rejected")) && !(c.assignee === ME && (myGone || []).includes(c.id)); /* finished agent work is not open */
+  const open = claims.filter((c) => (people.some((x) => x.id === c.assignee) || bots.some((a) => a.id === c.assignee)) && isOpen(c));
+  const val = (list) => (measure === "count" ? list.length : list.reduce((n, c) => n + (c.amount || 0), 0));
+  const fmt = (v) => (measure === "count" ? v.toLocaleString() : v >= 1000 ? "$" + (v / 1000).toFixed(v >= 10000 ? 0 : 1) + "k" : "$" + Math.round(v));
+  const segs = segment === "status" ? Object.keys(TI_COLORS).filter((s) => open.some((c) => c.status === s)) : ["All"];
+  const segOf = (c) => (segment === "status" ? c.status : "All");
+  const billerG = people.map((x) => ({ key: x.id, name: x.name.replace(" (you)", ""), you: x.id === ME, init: x.init, color: TI_AV[x.color] || "#737373", list: open.filter((c) => c.assignee === x.id) }));
+  const agentG = bots.map((a) => ({ key: a.id, name: a.name, agent: a, list: open.filter((c) => c.assignee === a.id) }));
+  const groups = slice === "member" ? [...billerG, ...agentG] : slice === "biller" ? billerG : slice === "agent" ? agentG
+    : [...new Set(open.map((c) => c.payer))].map((py) => ({ key: py, name: py, init: py.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join(""), color: "#8a8a8a", list: open.filter((c) => c.payer === py) }));
+  const rows = groups.map((g) => ({ ...g, total: val(g.list), by: Object.fromEntries(segs.map((s) => [s, val(g.list.filter((c) => segOf(c) === s))])) })).filter((g) => g.list.length).sort((x, y) => y.total - x.total);
+  const inSlice = rows.flatMap((r) => r.list); /* the totals follow what the slice shows */
+  const all = { total: val(inSlice), by: Object.fromEntries(segs.map((s) => [s, val(inSlice.filter((c) => segOf(c) === s))])) };
+  const top = Math.max(1, ...rows.map((r) => r.total));
+  const step = (() => { const raw = top / 4, m = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / m; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * m; })();
+  const ceil = Math.ceil(top / step) * step, ticks = Array.from({ length: Math.round(ceil / step) + 1 }, (_, i) => i * step);
+  const sel = (label, value, set, opts) => <label className="ti-f"><span>{label}</span><select value={value} onChange={(e) => set(e.target.value)}>{opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>;
+  const segLabel = segment === "status" ? "status" : "";
+  return (
+    <section className="ti" aria-label="Team">
+      <div className="ti-h">
+        <div className="ti-n"><b>{fmt(all.total)}</b><span>{measure === "count" ? (all.total === 1 ? "open claim" : "open claims") : "in open claims"}</span></div>
+        <div className="ti-ic">
+          <button className="ibtn" aria-label={full ? "Show the agents again" : "Expand Team"} title={full ? "Collapse" : "Expand"} onClick={onFull}>{full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
+          {onClose && <button className="ibtn" aria-label="Close Team" onClick={onClose}><X size={16} /></button>}
+        </div>
+      </div>
+      <div className="ti-fs">
+        {sel("Measure", measure, setMeasure, [["count", "Claim count"], ["amount", "Amount"]])}
+        {sel("Slice", slice, setSlice, [["member", "Team member"], ["biller", "Biller"], ["agent", "Agent"], ["payer", "Payer"]])}
+        {sel("Segment", segment, setSegment, [["status", "Status"], ["none", "No segment"]])}
+      </div>
+      <div className="ti-chart" role="img" aria-label={"Open claims by " + slice + (segLabel ? " and " + segLabel : "")}>
+        <div className="ti-plot">
+          {ticks.map((t) => <div key={t} className="ti-grid" style={{ bottom: (t / ceil) * 100 + "%" }}><span>{fmt(t)}</span></div>)}
+          <div className="ti-bars">
+            {rows.map((r) => (
+              <div key={r.key} className="ti-col" title={r.name + ": " + fmt(r.total)}>
+                <div className="ti-bar" style={{ height: (r.total / ceil) * 100 + "%" }}>
+                  {segs.map((s) => (r.by[s] ? <i key={s} style={{ flex: r.by[s], background: segment === "status" ? TI_COLORS[s] : "#5b62d1" }} title={(segment === "status" ? s + ": " : "") + fmt(r.by[s])} /> : null))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="ti-x">{rows.map((r) => <div key={r.key} className="ti-col">{r.agent ? <span className="ti-av ti-agm" title={r.name}><AgentMark color={agentColor(r.agent)} size={24} /></span> : <span className="ti-av" style={{ background: r.color }} title={r.name}>{r.init}</span>}</div>)}</div>
+      </div>
+      <div className="ti-tw">
+        <table className="ti-t">
+          <thead><tr><th>{({ member: "Team member", biller: "Biller", agent: "Agent", payer: "Payer" })[slice]}</th><th>{measure === "count" ? "Claims" : "Amount"} <span aria-hidden="true">{"\u2193"}</span></th>{segment === "status" && segs.map((s) => <th key={s}><span className="ti-seg"><i style={{ background: TI_COLORS[s] }} />{s}</span></th>)}</tr></thead>
+          <tbody>
+            <tr className="ti-all"><td>Across {({ member: "the team", biller: "all billers", agent: "all agents", payer: "all payers" })[slice]}</td><td>{fmt(all.total)}</td>{segment === "status" && segs.map((s) => <td key={s}>{fmt(all.by[s])}</td>)}</tr>
+            {rows.map((r) => (
+              <tr key={r.key}>
+                <td><span className="ti-who">{r.agent ? <span className="ti-av sm ti-agm"><AgentMark color={agentColor(r.agent)} size={22} /></span> : <span className="ti-av sm" style={{ background: r.color }}>{r.init}</span>}<span className="ti-nm" title={r.name}>{r.name}</span>{r.you && <em>you</em>}{r.agent && <em>agent</em>}</span></td>
+                <td>{fmt(r.total)}</td>
+                {segment === "status" && segs.map((s) => <td key={s} className={r.by[s] ? "" : "zero"}>{fmt(r.by[s])}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows.length === 0 && <p className="ag-muted">No open claims on the team.</p>}
       </div>
     </section>
   );
@@ -2759,6 +2844,7 @@ function HubPage({ agents, claims, activity, onOpen, onNew, onPause, onDelete, p
   const [openCard, setOpenCard] = useState(() => homeCard || null); /* one agent open at a time */
   const [jump, setJump] = useState(null); /* a task picked in the Needs review column */
   const [col, setCol] = useState(null); /* the column a tile opened: "review" or "team" */
+  const [teamFull, setTeamFull] = useState(false); /* Team takes the whole width */
   useEffect(() => { if (homeCard) { setOpenCard(homeCard); onHomeCardUsed && onHomeCardUsed(); } }, [homeCard]);
   const toggleCard = (id) => { setJump(null); setOpenCard((p) => (p === id ? null : id)); };
   const [pipeShut, setPipeShut] = useState(new Set(["reviewed", "working", "queued", "done"])); /* Needs you starts open, the rest folded and anchored to the bottom */
@@ -2797,6 +2883,7 @@ function HubPage({ agents, claims, activity, onOpen, onNew, onPause, onDelete, p
       </div>
     );
   };
+  const side = col === "review" ? "review" : mgr ? "team" : null; /* a manager always has Team open, Needs review can take its place */
   const review = allTasks.filter((t) => t.grp === "needs");
   const reviewBy = rows.map((r) => ({ a: r.a, list: review.filter((t) => t.agent.id === r.a.id) })).filter((g) => g.list.length);
   const jumpTo = (t) => { setOpenCard(t.agent.id); setJump({ agentId: t.agent.id, taskId: t.id, n: Date.now() }); };
@@ -2809,7 +2896,7 @@ function HubPage({ agents, claims, activity, onOpen, onNew, onPause, onDelete, p
             {stat(<FileText size={16} />, "Unassigned", claims.filter((c) => !c.assignee).length.toLocaleString(), "Claims that nobody owns")}
             {tile("review", <ClipboardCheck size={16} />, "Needs review", needs.toLocaleString(), "Show every result waiting for review")}
             {stat(<CircleCheck size={16} />, "Completion", completion + "%", "Share of the claims your agents worked that are finished and no longer in the queue")}
-            {tile("team", <Users size={16} />, "Team", people.toLocaleString(), "Show open claims by biller")}
+            {stat(<Users size={16} />, "Team", (people + agents.length).toLocaleString(), people + " billers and " + agents.length + " agents")}
           </>
         ) : (
           <>
@@ -2820,7 +2907,7 @@ function HubPage({ agents, claims, activity, onOpen, onNew, onPause, onDelete, p
           </>
         )}
       </div>
-      <div className={"h3-body" + (col ? " with-col" : "")}>
+      <div className={"h3-body" + (side ? " with-col" : "") + (side === "team" ? " team" : "") + (side === "team" && teamFull ? " full" : "")}>
         <section className="h3-agents" aria-label="Top agents">
           <div className="h3-agh"><div className="dt-title"><h2>Top agents</h2></div><button className="btn neutral" onClick={onNew}><FigIcon name="add" size={18} />Add Agent</button></div>
           {rows.map((r) => (
@@ -2830,7 +2917,7 @@ function HubPage({ agents, claims, activity, onOpen, onNew, onPause, onDelete, p
           ))}
           {rows.length === 0 && <div className="empty"><b>No agents yet.</b><span>Add an agent to get started.</span></div>}
         </section>
-        {col === "review" && (
+        {side === "review" && (
           <aside className="h3-col" aria-label="Needs review">
             <div className="h3-colh"><div className="dt-title"><h2>Needs review</h2></div><button className="ibtn" aria-label="Close Needs review" onClick={() => setCol(null)}><X size={16} /></button></div>
             <div className="h3-colb">
@@ -2849,10 +2936,9 @@ function HubPage({ agents, claims, activity, onOpen, onNew, onPause, onDelete, p
             </div>
           </aside>
         )}
-        {col === "team" && (
-          <aside className="h3-col" aria-label="Team">
-            <button className="ibtn h3-x" aria-label="Close Team" onClick={() => setCol(null)}><X size={16} /></button>
-            <MgrWidgets claims={claims} agents={agents} rows={rows} myGone={myGone || []} onOpen={onOpen} onPause={onPause} onOpenClaims={onOpenClaims} />
+        {side === "team" && (
+          <aside className="h3-col h3-team" aria-label="Team">
+            <TeamInsights claims={claims} agents={agents} myGone={myGone} full={teamFull} onFull={() => setTeamFull(!teamFull)} />
           </aside>
         )}
       </div>
@@ -3413,6 +3499,7 @@ function AgentBuilder({ agents, onCreate, onCancel, seed, onBrowse, skills }) {
 /* ---------- App ---------- */
 
 
+const RULE_AFTER = 5; /* approvals of the same kind of result, without changes, before a rule is suggested */
 export default function App() {
   const [page, setPage] = useState("agents"); /* the prototype starts on the Hub */
   const [navOff, setNavOff] = useState(false);
@@ -3440,9 +3527,17 @@ export default function App() {
   const [myGone, setMyGone] = useState([]); /* My Claims: claims that are done and gone */
   const [gen, setGen] = useState({}); /* what you did with tasks that are not claims: approved, discarded or edited */
   const [focus, setFocus] = useState(null); /* the task a click in Live activity is taking you to */
+  const [appr, setAppr] = useState({}); /* approvals made without changes, by agent and kind of result */
+  const [autoRules, setAutoRules] = useState([]); /* rules: an agent approves one kind of result on its own */
+  const [ruleOff, setRuleOff] = useState({}); /* suggestions you answered "Not now" to */
+  const ruleKey = (aid, type) => aid + "|" + type;
+  const ruleTipsFor = (aid) => Object.keys(appr).filter((k) => k.startsWith(aid + "|") && appr[k] >= RULE_AFTER && !ruleOff[k] && !autoRules.some((r) => ruleKey(r.agentId, r.type) === k)).map((k) => { const type = k.slice(aid.length + 1); return { type, n: appr[k], wait: claims.filter((c) => c.work && c.work.state === "ready" && c.work.agentId === aid && c.work.type === type).length }; });
+  const addRule = (aid, type) => { const ag = agents.find((x) => x.id === aid); setAutoRules((p) => [...p, { agentId: aid, type }]); notify(`Rule on: ${ag ? ag.name : "The agent"} approves ${type.toLowerCase()} results on its own.`); };
+  const dropRule = (aid, type) => { setAutoRules((p) => p.filter((r) => ruleKey(r.agentId, r.type) !== ruleKey(aid, type))); setRuleOff((p) => ({ ...p, [ruleKey(aid, type)]: true })); notify("Rule off. These results wait for your review again."); };
+  const skipRule = (aid, type) => setRuleOff((p) => ({ ...p, [ruleKey(aid, type)]: true }));
   const [homeCard, setHomeCard] = useState(null); /* the agent card to open when you come back to Home */
   const backToCard = (id) => { setHomeCard(id); setPage("agents"); };
-  const renderAgent = (ag, o = {}) => <AgentPage key={ag.id + ":" + (o.n || 0)} embedded focus={o.focus || null} onFocused={() => {}} pa={paPre} paStep={paStep} onPaAccept={paAccept} goPA={() => setPage("prior-auth")} gen={gen} onGen={genAct} agents={agents} cat={agentCat(ag, athelasTemplates())} threads={[...chats.filter((c) => c.agentId === ag.id && c.setup), ...chats.filter((c) => c.agentId === ag.id && !c.setup)]} onBack={() => setPage("agents")} onOpenThread={(id) => setPage("chat:" + id)} onNewThread={(a) => setPage("chat:new:" + a.id)} skills={skillsFor(ag)} pickSkills={availableSkills} onManageSkills={() => goTools("skills")} agent={ag} claims={claims} activity={activity} onUpdate={(patch) => update(ag.id, patch)} onRule={(r) => setRule(ag, r)} onApprove={(ids) => review(ids, "approved")} onReview={review} onEdit={editProposal} onChat={sendChat} dir={dir} goClaims={goClaims} notify={notify} />; /* the whole agent page, inside its Home card */
+  const renderAgent = (ag, o = {}) => <AgentPage key={ag.id + ":" + (o.n || 0)} embedded ruleTips={ruleTipsFor(ag.id)} rules={autoRules.filter((r) => r.agentId === ag.id)} onAddRule={(t) => addRule(ag.id, t)} onSkipRule={(t) => skipRule(ag.id, t)} onDropRule={(t) => dropRule(ag.id, t)} focus={o.focus || null} onFocused={() => {}} pa={paPre} paStep={paStep} onPaAccept={paAccept} goPA={() => setPage("prior-auth")} gen={gen} onGen={genAct} agents={agents} cat={agentCat(ag, athelasTemplates())} threads={[...chats.filter((c) => c.agentId === ag.id && c.setup), ...chats.filter((c) => c.agentId === ag.id && !c.setup)]} onBack={() => setPage("agents")} onOpenThread={(id) => setPage("chat:" + id)} onNewThread={(a) => setPage("chat:new:" + a.id)} skills={skillsFor(ag)} pickSkills={availableSkills} onManageSkills={() => goTools("skills")} agent={ag} claims={claims} activity={activity} onUpdate={(patch) => update(ag.id, patch)} onRule={(r) => setRule(ag, r)} onApprove={(ids) => review(ids, "approved")} onReview={review} onEdit={editProposal} onChat={sendChat} dir={dir} goClaims={goClaims} notify={notify} />; /* the whole agent page, inside its Home card */
   const [paOver, setPaOver] = useState({}), [paStep, setPaStep] = useState({}); /* what you did with authorizations: one record for Home, the agent and the page */
   const paPre = PA_PRE.map((r) => ({ ...r, ...(paOver[r.id] || {}) }));
   const paAccept = (r, i) => { const { toast, ...patch } = paOutcome(r, i); setPaOver((p) => ({ ...p, [r.id]: { ...p[r.id], ...patch } })); setPaStep((p) => ({ ...p, [r.id]: patch.grp ? 0 : (p[r.id] || 0) + 1 })); if (toast) notify(toast); };
@@ -3544,18 +3639,28 @@ export default function App() {
       notify(ids.length ? `Assigned ${ids.length} ${rule.payer} ${ids.length === 1 ? "claim" : "claims"} to ${agent.name}` : `Auto-assign is on for ${rule.payer} claims`);
     } else notify("Auto-assign is off. Claims already assigned stay with " + agent.name);
   };
-  const review = (ids, decision) => {
-    const now = Date.now(); const evs = [];
+  const review = (ids, decision, opts = {}) => {
+    const now = Date.now(); const evs = []; const who = opts.by || REVIEWER; const counted = {};
     const next = claims.map((c) => {
       if (!ids.includes(c.id) || !c.work || c.work.state !== "ready") return c;
-      evs.push({ id: c.id + "-v-" + now, agentId: c.work.agentId, claimId: c.id, t: now, text: `${decision === "approved" ? "Approved" : "Rejected"} by ${REVIEWER}.` });
-      return { ...c, work: { ...c.work, state: decision, reviewer: REVIEWER, reviewedAt: now } };
+      evs.push({ id: c.id + "-v-" + now, agentId: c.work.agentId, claimId: c.id, t: now, text: `${decision === "approved" ? "Approved" : "Rejected"} by ${who}.` });
+      if (decision === "approved" && !opts.by && !c.work.edited) { const k = c.work.agentId + "|" + c.work.type; counted[k] = (counted[k] || 0) + 1; } /* only approvals you made without changes count toward a rule */
+      return { ...c, work: { ...c.work, state: decision, reviewer: who, reviewedAt: now } };
     });
     if (!evs.length) return;
     setClaims(next); setActivity((a) => [...evs, ...a]);
+    const crossed = Object.keys(counted).find((k) => (appr[k] || 0) < RULE_AFTER && (appr[k] || 0) + counted[k] >= RULE_AFTER && !autoRules.some((r) => r.agentId + "|" + r.type === k) && !ruleOff[k]);
+    if (Object.keys(counted).length) setAppr((p) => { const n = { ...p }; Object.keys(counted).forEach((k) => (n[k] = (n[k] || 0) + counted[k])); return n; });
+    if (opts.quiet) return;
     const n = evs.length;
+    if (crossed) { const [aid, type] = crossed.split("|"), ag = agents.find((x) => x.id === aid); notify(`You approved ${RULE_AFTER} ${type.toLowerCase()} results from ${ag ? ag.name : "this agent"}. You can make it a rule in its Activity.`); return; }
     notify(`${decision === "approved" ? "Approved" : "Rejected"} ${n} ${n === 1 ? "result" : "results"}. Saved in Activity. Nothing was sent or posted.`);
   };
+  useEffect(() => {
+    if (!autoRules.length) return;
+    const ids = claims.filter((c) => c.work && c.work.state === "ready" && autoRules.some((r) => r.agentId === c.work.agentId && r.type === c.work.type)).map((c) => c.id);
+    if (ids.length) review(ids, "approved", { by: "a rule", quiet: true });
+  }, [claims, autoRules]);
   const editProposal = (id, text) => {
     const c = claims.find((x) => x.id === id); if (!c || !c.work) return;
     setClaims((p) => p.map((x) => (x.id === id ? { ...x, work: { ...x.work, proposal: text, edited: true } } : x)));
@@ -3606,7 +3711,7 @@ export default function App() {
           <main className="canvas">
             {page === "prior-auth" && <PriorAuthPage notify={notify} over={paOver} step={paStep} onAccept={paAccept} />}
             {page === "claims" && <ClaimsPage notify={notify} claims={claims} agents={agents} assign={assign} review={review} editProposal={editProposal} sendChat={sendChat} myStep={myStep} onMyStep={(id, n) => setMyStep((p) => ({ ...p, [id]: n }))} myGone={myGone} onFullDenialsDone={onFullDenialsDone} onMyGone={(id) => setMyGone((p) => (p.includes(id) ? p : [...p, id]))} intent={intent} clearIntent={() => setIntent(null)} goAgent={(id) => setPage("agent:" + id)} />}
-            {agent && <AgentPage key={agent.id} focus={focus} onFocused={() => setFocus(null)} pa={paPre} paStep={paStep} onPaAccept={paAccept} goPA={() => setPage("prior-auth")} gen={gen} onGen={genAct} agents={agents} cat={agentCat(agent, athelasTemplates())} threads={[...chats.filter((c) => c.agentId === agent.id && c.setup), ...chats.filter((c) => c.agentId === agent.id && !c.setup)]} onBack={() => setPage("agents")} onOpenThread={(id) => setPage("chat:" + id)} onNewThread={(a) => setPage("chat:new:" + a.id)} skills={skillsFor(agent)} pickSkills={availableSkills} onManageSkills={() => goTools("skills")} agent={agent} claims={claims} activity={activity} onUpdate={(patch) => update(agent.id, patch)} onRule={(r) => setRule(agent, r)} onApprove={(ids) => review(ids, "approved")} onReview={review} onEdit={editProposal} onChat={sendChat} dir={dir} goClaims={goClaims} notify={notify} />}
+            {agent && <AgentPage key={agent.id} ruleTips={ruleTipsFor(agent.id)} rules={autoRules.filter((r) => r.agentId === agent.id)} onAddRule={(t) => addRule(agent.id, t)} onSkipRule={(t) => skipRule(agent.id, t)} onDropRule={(t) => dropRule(agent.id, t)} focus={focus} onFocused={() => setFocus(null)} pa={paPre} paStep={paStep} onPaAccept={paAccept} goPA={() => setPage("prior-auth")} gen={gen} onGen={genAct} agents={agents} cat={agentCat(agent, athelasTemplates())} threads={[...chats.filter((c) => c.agentId === agent.id && c.setup), ...chats.filter((c) => c.agentId === agent.id && !c.setup)]} onBack={() => setPage("agents")} onOpenThread={(id) => setPage("chat:" + id)} onNewThread={(a) => setPage("chat:new:" + a.id)} skills={skillsFor(agent)} pickSkills={availableSkills} onManageSkills={() => goTools("skills")} agent={agent} claims={claims} activity={activity} onUpdate={(patch) => update(agent.id, patch)} onRule={(r) => setRule(agent, r)} onApprove={(ids) => review(ids, "approved")} onReview={review} onEdit={editProposal} onChat={sendChat} dir={dir} goClaims={goClaims} notify={notify} />}
             {page === "agents" && <HubPage renderAgent={renderAgent} homeCard={homeCard} onHomeCardUsed={() => setHomeCard(null)} onOpenTask={(t) => { setFocus({ agentId: t.agent.id, taskId: t.id }); setPage("agent:" + t.agent.id); }} pa={paPre} gen={gen} onGen={genAct} persona={persona} myGone={myGone} onOpenClaims={() => setPage("claims")} onReview={review} onEdit={editProposal} notify={notify} agents={agents} claims={claims} activity={activity} onOpen={(a) => setPage("agent:" + a.id)} onNew={() => setAddOpen("add")} onShowAll={() => goTools("templates")} onPause={togglePause} onDelete={removeAgent} />}
             {page === "skills" && <SkillsPage key={"tools" + toolsKey} initialTab={toolsTab} onUseTemplate={addFromTemplate} onDescribe={() => setPage("agent:new")} agents={agents} notify={notify} mine={mySkills} added={addedExt} onAddSkill={addSkill} onAddExisting={(id) => setAddedExt((p) => (p.includes(id) ? p : [...p, id]))} />}
             {page === "documents" && <DocumentsPage agents={agents} notify={notify} />}
@@ -5030,6 +5135,49 @@ button.st-more{cursor:pointer}button.st-more:hover{background:var(--d10)}
 .fc3-sub{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:13px;line-height:18px;color:var(--fg3)}
 .fc3-sub b{font-weight:500;color:var(--fg1)}
 .fc3 .fc-ic.big{align-self:center;margin-top:0}
+/* a rule suggested after 5 approvals of the same kind, and the rules that are on */
+.rl-box{display:flex;flex-direction:column;gap:8px;margin:0 12px 10px}
+.rl-tip{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #c9d2fb;border-radius:12px;background:#f3f5ff}
+.rl-ic{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:#e4e9ff;color:var(--fg-accent)}
+.rl-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.rl-tx b{font-weight:600;color:var(--fg1)}.rl-tx span{color:var(--fg2)}
+.rl-act{flex:none;display:flex;align-items:center;gap:6px}
+.rl-act .btn.primary{height:28px;padding:0 14px;font-size:13px;border-radius:var(--r-full)}
+.rl-on{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:10px;background:var(--d5);color:var(--fg2);font-size:13px}
+.rl-on svg{color:var(--fg-accent)}.rl-on span{flex:1;min-width:0}
+/* Team in billing management: total, measure, slice and segment, a stacked bar chart and its table */
+.h3-body.with-col.team{grid-template-columns:minmax(0,1fr) 560px}
+.h3-body.full,.h3-body.with-col.team.full{grid-template-columns:minmax(0,1fr)}
+.h3-body.full .h3-agents{display:none}
+.h3-body.full .h3-col{max-height:none;position:static}
+.h3-team{padding:16px 0 0;overflow:hidden}
+.ti{display:flex;flex-direction:column;min-height:0;height:100%}
+.ti-h{display:flex;align-items:flex-start;justify-content:space-between;padding:0 16px}
+.ti-n{display:flex;align-items:baseline;gap:6px}.ti-n b{font-size:24px;line-height:30px;font-weight:500;color:var(--fg1)}.ti-n span{color:var(--fg2)}
+.ti-ic{display:flex;gap:2px}
+.ti-fs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px 16px 6px}
+.ti-f{display:flex;flex-direction:column;gap:4px;min-width:0}.ti-f>span{font-size:12px;color:var(--fg2)}
+.ti-f select{height:32px;min-width:0;padding:0 10px;border:1px solid var(--bs);border-radius:8px;background:var(--base);font:inherit;font-size:13px;color:var(--fg1)}
+.ti-chart{flex:none;padding:10px 16px 4px}
+.ti-plot{position:relative;height:170px;margin-right:34px}
+.ti-grid{position:absolute;left:0;right:0;border-top:1px dashed var(--bs)}.ti-grid span{position:absolute;right:-34px;top:-8px;width:30px;font-size:11px;color:var(--fg3);text-align:right}
+.ti-bars{position:absolute;inset:0;display:flex;align-items:flex-end;gap:6px}
+.ti-col{flex:1;min-width:0;display:flex;justify-content:center}
+.ti-bar{width:min(18px,70%);display:flex;flex-direction:column-reverse;gap:1px}.ti-bar i{display:block;min-height:2px}.ti-bar i:last-child{border-radius:2px 2px 0 0}
+.ti-x{display:flex;gap:6px;margin:8px 34px 0 0}
+.ti-av{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:10px;font-weight:500;flex:none}.ti-av.sm{width:22px;height:22px}
+.ti-tw{min-height:0;flex:1;overflow:auto;border-top:1px solid var(--bs);margin-top:8px}
+.ti-t{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:13px}
+.ti-t th,.ti-t td{padding:0 14px;height:38px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--bs)}
+.ti-t th{position:sticky;top:0;z-index:1;background:var(--solid2);font-weight:400;color:var(--fg2);height:34px}
+.ti-t th:first-child,.ti-t td:first-child{position:sticky;left:0;z-index:1;background:var(--base);border-right:1px solid var(--bs);min-width:170px;max-width:200px}
+.ti-t th:first-child{z-index:2;background:var(--solid2)}
+.ti-t td.zero{color:var(--fg3)}
+.ti-all td{color:var(--fg2)}
+.ti-seg{display:inline-flex;align-items:center;gap:6px}.ti-seg i{width:8px;height:8px;border-radius:50%}
+.ti-who{display:flex;align-items:center;gap:8px;min-width:0}.ti-nm{min-width:0;overflow:hidden;text-overflow:ellipsis}.ti-who em{font-style:normal;font-size:11px;color:var(--fg3)}
+.ti-bars .ti-col{height:100%;align-items:flex-end}
+.ti-bar i{flex-shrink:0}
+.ti-av.ti-agm{background:transparent}
 .am-b .ext-sec{margin-bottom:6px}.am-b .ext-gh{margin-top:6px}
 .am-b .hx-item:last-child{border-bottom:0}
 .am-s{display:flex;align-items:center;gap:8px;height:32px;margin:0 20px 8px;padding:0 10px;border-radius:8px;background:var(--d5);color:var(--fg1)}
