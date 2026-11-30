@@ -1,8 +1,8 @@
-import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import {
   ShieldPlus, Lightbulb, Calendar, Wrench, BookOpen, ChevronDown, ChevronsDownUp, Bell, Search, Mic, Sparkles,
   Settings, CircleHelp, Users, Ban, Repeat1, Circle, CircleCheck, UserPlus, Split, FilePlus, ListX,
-  X, Command, Info, SearchX, Plus, ClipboardCheck, FileText, Pencil, ShieldCheck, ArrowUp, MailOpen, Wallet, CircleSlash, FileX, Gavel, RefreshCw, LayoutGrid, Trash2, Pause, Play, Zap, Clock, ArrowLeft, ThumbsUp, ThumbsDown, ExternalLink, Check, CircleAlert, ListChecks, HeartPulse, Code, Home, MessageSquare, ListFilter, ArrowUpDown, Plug, MoreHorizontal, Send, Stethoscope, Mail, ChevronLeft, ChevronRight, ArrowRight, Lock, PanelRightOpen, PanelRightClose, Maximize2, Minimize2,
+  X, Command, Info, SearchX, Plus, ClipboardCheck, FileText, Pencil, ShieldCheck, ArrowUp, MailOpen, Wallet, CircleSlash, FileX, Gavel, RefreshCw, LayoutGrid, Trash2, Pause, Play, Zap, Clock, ArrowLeft, ThumbsUp, ThumbsDown, ExternalLink, Check, CircleAlert, ListChecks, HeartPulse, Code, Home, MessageSquare, ListFilter, ArrowUpDown, Plug, MoreHorizontal, Send, Stethoscope, Mail, ChevronLeft, ChevronRight, ArrowRight, Lock, PanelRightOpen, PanelRightClose, Maximize2, Minimize2, Gauge, Power, AlertTriangle, RotateCcw, Inbox, Copy,
 } from "lucide-react";
 
 /* ============================================================
@@ -740,7 +740,7 @@ function AgentMark({ color = "#1132ee", size = 40 }) {
 }
 const MARK_COLORS = ["#d6336c", "#12a594", "#6d4fe0", "#2f9e44", "#f08c00", "#1132ee", "#e8590c", "#0c8599"];
 const SEED_MARK = { "daily-planning": "#2f9e44", "claim-status": "#12a594", "prior-auth": "#6d4fe0", appeals: "#d6336c", underpayment: "#f08c00" };
-const agentColor = (a) => SEED_MARK[a.id] || MARK_COLORS[hashId(a.id) % MARK_COLORS.length];
+const agentColor = (a) => a.color || SEED_MARK[a.id] || MARK_COLORS[hashId(a.id) % MARK_COLORS.length];
 /* The emblem never moves or scales. Only each petal's glow rises and fades, one after another around the center. */
 function AgentEmblem({ size = 20, animate = true }) {
   return (
@@ -1069,28 +1069,64 @@ function NavGroup({ group, open, onToggle, page, onGo, chats, onNewChat }) {
   );
 }
 
-function ImpersonationCard({ onStop }) {
+function ImpersonationCard({ onStop, demo }) {
   return (
     <div className="imp">
       <div className="imp-t"><Users size={16} /><span>Slate</span></div>
       <div className="imp-s">ID: 153271 &bull; GLD: Jun 2, 2026</div>
       <button className="link" onClick={onStop}>Stop Impersonating</button>
+      {demo && !demo.hidden && (
+        <div className="imp-demo" role="group" aria-label="Demo controls">
+          <div className="imp-row">
+          <label className="imp-as"><span>View as</span>
+            <select value={demo.persona} onChange={(e) => demo.onPersona(e.target.value)} aria-label="Demo: view as">
+              <option value="biller">Biller</option><option value="manager">Billing manager</option><option value="frontdesk">Front desk</option>
+            </select>
+            <ChevronDown size={12} aria-hidden="true" />
+          </label>
+          <button className="imp-rs" onClick={demo.onRestart} aria-label="Restart onboarding" title="Restart onboarding"><RotateCcw size={12} /></button>
+          </div>
+          {demo.onSetup && (
+            <div className="imp-row">
+              <label className="imp-as"><span>Agents</span>
+                <select value={demo.setup ? "set" : "new"} onChange={(e) => demo.onSetup(e.target.value === "set")} aria-label="Demo: agents set up or not">
+                  <option value="new">Not set up</option><option value="set">Set up</option>
+                </select>
+                <ChevronDown size={12} aria-hidden="true" />
+              </label>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function SideNav({ page, onGo, notify, agents, readyCounts, chats, onNewChat }) {
-  const groups = [{ id: "agents", label: "Agents", icon: AgentsIcon, items: [{ l: "Home", page: "agents", icon: Home }, { l: "Tools", page: "skills", icon: Zap }, { l: "Documents", page: "documents", icon: FileText }, { l: "Chats", page: "chats", kind: "chats" }] }, ...NAV];
+function SideNav({ page, onGo, notify, agents, readyCounts, chats, onNewChat, setup = true, demo, convo }) {
+  /* Home, Tasks and Inbox sit on top. Agents is a group once the agents are set up (Hub, Tools, Documents, Threads), and a single entry before */
+  const agentsGroup = { id: "agents", label: "Agents", icon: AgentsIcon, items: [{ l: "Hub", page: "agents", icon: LayoutGrid }, { l: "Tools", page: "skills", icon: Zap }, { l: "Documents", page: "documents", icon: FileText }, { l: "Chats", page: "chats", kind: "chats" }] };
+  const groups = setup ? [agentsGroup, ...NAV] : NAV;
+  const top = [{ l: "Home", page: "home", icon: Home }, { l: "Tasks", icon: CircleCheck, badge: 13 }, { l: "Inbox", icon: Inbox }, ...(setup ? [] : [{ l: "Agents", page: "onboarding", icon: AgentsIcon }])];
   const [open, setOpen] = useState({ agents: true, ehr: true, insights: true, daily: true, utilities: true, admin: true });
   return (
     <nav className="sidecol" aria-label="Main">
       <AirLogo />
       <div className="sidescroll">
+        <ul className="snav-top">
+          {top.map((it) => { const I = it.icon, on = !!it.page && it.page === page; return (
+            <li key={it.l}><button className={"shead snav-ti" + (on ? " on" : "")} aria-current={on ? "page" : undefined} onClick={() => (it.page ? onGo(it) : notify())}><I size={16} /><span>{it.l}</span>{it.badge && <span className="snav-badge" aria-label={it.badge + " open"}>{it.badge}</span>}</button></li>
+          ); })}
+        </ul>
+        {!setup && convo && (
+          <ul className="snav-sub" aria-label="Conversations">
+            <li><button className={"ni snav-th" + (convo.on ? " on" : "")} aria-current={convo.on ? "page" : undefined} onClick={convo.onOpen}><MessageSquare size={14} aria-hidden="true" /><span>{convo.label}</span></button></li>
+          </ul>
+        )}
         {groups.map((g) => (
           <NavGroup key={g.id} group={g} open={open[g.id]} onToggle={() => setOpen({ ...open, [g.id]: !open[g.id] })} page={page} onGo={onGo} chats={chats} onNewChat={onNewChat} />
         ))}
       </div>
-      <ImpersonationCard onStop={notify} />
+      <ImpersonationCard onStop={notify} demo={demo} />
       <div className="sfoot">
         <span className="avatar">LR</span>
         <button className="icon" aria-label="Settings" onClick={notify}><Settings size={16} /></button>
@@ -1120,7 +1156,7 @@ function ScribeGlyph() {
   );
 }
 
-function TopBar({ navOff, onToggleNav, crumb, notify }) {
+function TopBar({ navOff, onToggleNav, crumb, notify, dock, onAgents, agentsBadge }) {
   return (
     <header className="hdr">
       <div className="hdr-l">
@@ -1133,6 +1169,7 @@ function TopBar({ navOff, onToggleNav, crumb, notify }) {
       </div>
       <div className="hdr-r">
         <button className="aitab icononly" aria-label="Voice" onClick={notify}><ScribeGlyph /></button>
+        {onAgents && <button className={"aitab ag-cta" + (dock ? " on" : "")} aria-pressed={!!dock} aria-label={"Agents" + (agentsBadge ? ", " + agentsBadge + " waiting on you" : "")} onClick={onAgents}><AgentEmblem size={16} animate={false} />Agents{agentsBadge > 0 && <span className="ag-cta-b" aria-hidden="true">{agentsBadge}</span>}</button>}
         <button className="aitab" onClick={notify}><Mic size={16} />Scribe</button>
         <button className="aitab" onClick={notify}><Sparkles size={16} />Athelas AI</button>
       </div>
@@ -1144,12 +1181,13 @@ function ToggleButton({ icon, label, on, dot, onClick }) {
   return <button className={"tbtn" + (on ? " on" : "")} aria-label={label} aria-pressed={on === undefined ? undefined : on} onClick={onClick}><FigIcon name={icon} />{dot && <i className="tdot" aria-label="Filter applied" />}</button>;
 }
 
-function ClaimsTabs({ value, onChange, notify }) {
+function ClaimsTabs({ value, onChange, notify, withAgents }) {
+  const tabs = withAgents ? [...TABS.slice(0, 3), { k: "agents", label: "Agent work", agents: true }, ...TABS.slice(3)] : TABS; /* the agents view appears once you have an agent at work */
   return (
     <div className="cl-tabs" role="tablist">
-      {TABS.map((t, i) => t.divider ? <span key={i} className="cl-div" /> : (
+      {tabs.map((t, i) => t.divider ? <span key={i} className="cl-div" /> : (
         <button key={t.k} role="tab" aria-selected={value === t.k} className={"cl-tab" + (value === t.k ? " on" : "")} onClick={() => onChange(t.k)}>
-          {t.label}{t.count && value === t.k ? ` (${t.count})` : ""}
+          {t.agents && <AgentEmblem size={14} animate={false} />}{t.label}{t.count && value === t.k ? ` (${t.count})` : ""}
         </button>
       ))}
       <button className="ibtn" aria-label="Add view" onClick={notify}><FigIcon name="add" size={18} /></button>
@@ -1503,7 +1541,7 @@ function AllClear({ claims, goneIds, onWorkable }) {
   );
 }
 
-function MyClaimsTable({ state, groups, sel, onToggle, onToggleGroup, onToggleAll, dir, gOpen, onToggleGroupOpen, open, onToggleOpen, step, onAccept, votes, onVote, onAssignClick, notify, allDone, claims, goneIds, onWorkable, onRetry, onTableKey }) {
+function MyClaimsTable({ leaving, state, groups, sel, onToggle, onToggleGroup, onToggleAll, dir, gOpen, onToggleGroupOpen, open, onToggleOpen, step, onAccept, votes, onVote, onAssignClick, notify, allDone, claims, goneIds, onWorkable, onRetry, onTableKey }) {
   if (state === "clear" || (state === "empty" && allDone)) return <AllClear claims={claims} goneIds={goneIds} onWorkable={onWorkable} />;
   const rows = groups.flatMap((g) => g.rows);
   const nSel = rows.filter((r) => sel.has(r.id)).length;
@@ -1511,7 +1549,7 @@ function MyClaimsTable({ state, groups, sel, onToggle, onToggleGroup, onToggleAl
     const isOpen = !!open[r.id], b = isOpen ? claimBrief(r) : null, st = step[r.id] || 0;
     return (
       <React.Fragment key={r.id}>
-        <tr className={"clrow" + (sel.has(r.id) ? " picked" : "")}>
+        <tr className={"clrow" + (sel.has(r.id) ? " picked" : "") + (leaving && leaving.has(r.id) ? " leaving" : "")}>
           <td className="exp stripe"><button className="ibtn" aria-label={isOpen ? "Collapse claim " + r.id : "Expand claim " + r.id} aria-expanded={isOpen} onClick={(e) => onToggleOpen(r.id, e.detail === 0)}><ChevronDown size={18} className={isOpen ? "" : "rot"} /></button></td>
           <td className="sel"><Cb label={"Select " + r.id} checked={sel.has(r.id)} onChange={() => onToggle(r.id)} /></td>
           <td>{r.id}</td>
@@ -1525,7 +1563,7 @@ function MyClaimsTable({ state, groups, sel, onToggle, onToggleGroup, onToggleAl
           <td className="asg-c"><button className="asgb" aria-label={"Assigned to " + dir[r.assignee].name + ", change assignee"} onClick={(e) => onAssignClick(e.currentTarget, [r.id])}><Avatar agent={dir[r.assignee]} /></button></td>
         </tr>
         {isOpen && (
-          <tr className="myctx">
+          <tr className={"myctx" + (leaving && leaving.has(r.id) ? " leaving" : "")}>
             <td colSpan={COLS.length + 3}>
               <div className="mypanel" id={"panel-" + r.id} tabIndex={-1} role="region" aria-label={"Claim " + r.id + " details"}>
                 <div className="mp-l">
@@ -1577,7 +1615,7 @@ function MyClaimsTable({ state, groups, sel, onToggle, onToggleGroup, onToggleAl
             const gSel = g.rows.filter((r) => sel.has(r.id)).length;
             return (
               <React.Fragment key={g.key}>
-                {gi > 0 && <tr className="grpgap" aria-hidden="true"><td colSpan={COLS.length + 3} /></tr>}
+                {gi > 0 && (isOpen || !!gOpen[groups[gi - 1].key]) && <tr className="grpgap" aria-hidden="true"><td colSpan={COLS.length + 3} /></tr>} {/* space only around an open group, so collapsed groups read as one list */}
                 <tr className={"clgrp" + (isOpen ? " open" : "")}>
                   <td className="exp"><button className="ibtn" aria-label={isOpen ? "Collapse group" : "Expand group"} aria-expanded={isOpen} onClick={() => onToggleGroupOpen(g.key)}><ChevronDown size={18} className={isOpen ? "" : "rot"} /></button></td>
                   <td className="sel"><Cb label={"Select all in " + g.status} checked={gSel === g.rows.length} indeterminate={gSel > 0 && gSel < g.rows.length} onChange={() => onToggleGroup(g)} /></td>
@@ -1596,8 +1634,8 @@ function MyClaimsTable({ state, groups, sel, onToggle, onToggleGroup, onToggleAl
   );
 }
 
-function AssignPopover({ anchor, ids, claims, list: all, onPick, onClose }) {
-  const [q, setQ] = useState("");
+function AssignPopover({ anchor, ids, claims, list: all, onPick, onClose, agentsFull = [], available, onCreate }) {
+  const [q, setQ] = useState(""), [chosen, setChosen] = useState(null);
   const ref = useRef(null);
   useEffect(() => {
     const down = (e) => { if (ref.current && !ref.current.contains(e.target) && !e.target.closest("[data-assign-anchor]")) onClose(); };
@@ -1605,32 +1643,48 @@ function AssignPopover({ anchor, ids, claims, list: all, onPick, onClose }) {
     document.addEventListener("mousedown", down); document.addEventListener("keydown", key);
     return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
   }, [onClose]);
-  const target = claims.filter((c) => ids.includes(c.id));
-  const stateOf = (a) => { const n = target.filter((c) => c.assignee === a.id).length; return n === 0 ? "none" : n === target.length ? "all" : "some"; };
-  const list = all.filter((a) => a.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const people = list.filter((a) => a.kind === "person"), queues = list.filter((a) => a.kind === "queue"), bots = list.filter((a) => a.kind === "agent");
-  const W = 280, H = 360;
+  const target = claims.filter((c) => ids.includes(c.id)), n = target.length;
+  const term = q.trim().toLowerCase();
+  const list = all.filter((a) => a.name.toLowerCase().includes(term));
+  const full = (a) => agentsFull.find((x) => x.id === a.id);
+  const bots = list.filter((a) => a.kind === "agent" && (!available || available.includes(a.id))).sort((x, y) => (full(x) && full(x).paused ? 1 : 0) - (full(y) && full(y).paused ? 1 : 0));
+  const people = list.filter((a) => a.kind === "person"), queues = list.filter((a) => a.kind === "queue");
+  const open = (a) => claims.filter((c) => c.assignee === a.id).length;
+  const owned = target.some((c) => c.assignee);
+  const sel = chosen ? all.find((a) => a.id === chosen) : null;
+  const W = 340, H = 460;
   const left = Math.min(Math.max(8, anchor.above ? anchor.left : anchor.right - W), window.innerWidth - W - 8);
   const style = anchor.above ? { left, bottom: window.innerHeight - anchor.top + 8 } : (anchor.bottom + H + 12 > window.innerHeight ? { left, bottom: window.innerHeight - anchor.top + 4 } : { left, top: anchor.bottom + 4 });
   const Row = ({ a }) => {
-    const st = stateOf(a);
+    const ag = full(a), paused = ag && ag.paused, on = chosen === a.id, all2 = target.length > 0 && target.every((c) => c.assignee === a.id);
     return (
-      <label className="apo-row">
-        <Avatar agent={a} /><span className="apo-n">{a.name}</span>
-        <Cb label={a.name} checked={st === "all"} indeterminate={st === "some"} onChange={() => onPick(a, st === "all")} />
-      </label>
+      <button role="radio" aria-checked={on} disabled={paused} className={"apo-row" + (on ? " on" : "") + (paused ? " off" : "")} onClick={() => setChosen(a.id)} onDoubleClick={() => !paused && onPick(a, false)}>
+        {ag ? <span className="apo-em" aria-hidden="true"><AgentMark color={agentColor(ag)} size={22} /></span> : <Avatar agent={a} />}
+        <span className="apo-t"><span className="apo-n">{a.name}</span><span className="apo-m">{paused ? "Paused" : all2 ? "Already has these claims" : open(a) + (open(a) === 1 ? " claim" : " claims")}</span></span>
+        <span className={"apo-rd" + (on ? " on" : "")} aria-hidden="true">{on && <i />}</span>
+      </button>
     );
   };
   return (
-    <div className="apo" ref={ref} style={style} role="dialog" aria-label="Assign claims">
-      <div className="apo-s"><Search size={16} /><input autoFocus placeholder="Search by name" aria-label="Search agents" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      <div className="apo-l">
-        {people.map((a) => <Row key={a.id} a={a} />)}
-        {people.length > 0 && queues.length > 0 && <div className="apo-div" />}
-        {queues.map((a) => <Row key={a.id} a={a} />)}
-        {bots.length > 0 && (people.length > 0 || queues.length > 0) && <div className="apo-div" />}
+    <div className="apo apo2" ref={ref} style={style} role="dialog" aria-label={"Assign " + n + (n === 1 ? " claim" : " claims")}>
+      <div className="apo-hd"><b>Assign {n} {n === 1 ? "claim" : "claims"}</b></div>
+      <div className="apo-s"><Search size={16} /><input autoFocus placeholder="Search agents and people" aria-label="Search agents and people" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && sel) onPick(sel, false); }} /></div>
+      <div className="apo-l" role="radiogroup" aria-label="Assign to">
+        <div className="apo-sec"><AgentEmblem size={14} animate={false} />Available agents</div>
         {bots.map((a) => <Row key={a.id} a={a} />)}
+        {!bots.length && <div className="apo-none sm">{term ? "No agents match." : "No agents yet. Create one for work like this."}</div>}
+        {onCreate && <button className="apo-row apo-new" onClick={() => onCreate(n)}><span className="apo-em new" aria-hidden="true"><Plus size={16} /></span><span className="apo-t"><span className="apo-n">Create a new agent</span><span className="apo-m">Set one up for work like this</span></span><ChevronRight size={16} aria-hidden="true" /></button>}
+        {people.length > 0 && <div className="apo-sec">Team members</div>}
+        {people.map((a) => <Row key={a.id} a={a} />)}
+        {queues.length > 0 && <div className="apo-sec">Queues</div>}
+        {queues.map((a) => <Row key={a.id} a={a} />)}
         {!list.length && <div className="apo-none">No one matches "{q}".</div>}
+      </div>
+      <div className="apo-f">
+        {owned ? <button className="btn-ter" onClick={() => onPick({ id: null, name: "" }, true)}>Unassign</button> : <span />}
+        <span className="grow" />
+        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn primary" disabled={!sel} onClick={() => onPick(sel, false)}>{sel ? "Assign to " + sel.name.replace(" (you)", "") : "Assign"}</button>
       </div>
     </div>
   );
@@ -1661,10 +1715,16 @@ function DemoSwitch({ value, onChange }) {
   );
 }
 
-function ClaimsPage({ notify, claims, agents, assign, review, editProposal, sendChat, intent, clearIntent, goAgent, myStep, onMyStep, myGone, onMyGone, onFullDenialsDone }) {
+function ClaimsPage({ notify, claims, agents, assign, review, editProposal, sendChat, intent, clearIntent, goAgent, myStep, onMyStep, myGone, onMyGone, onFullDenialsDone, agentViews = [], jump, onCreateAgent, initialTab, onTabChange }) {
   const assignees = [...AGENTS, ...agents.map(toAssignee)];
   const dir = Object.fromEntries(assignees.map((a) => [a.id, a]));
-  const [tab, setTab] = useState("mine"); /* My Claims is the default tab */
+  const [tab, setTab] = useState(() => initialTab || "mine"); /* My Claims is the default tab; coming back keeps the view you left */
+  useEffect(() => { if (onTabChange) onTabChange(tab); }, [tab]);
+  const [agentF, setAgentF] = useState(null); /* Agent work: all agents, or one */
+  const [leaving, setLeaving] = useState(() => new Set()); /* claims sliding out after their last step */
+  useEffect(() => { if (jump) { setTab("agents"); setAgentF(jump.agentId || null); setOpen(Object.fromEntries(GROUPS.map((g) => [g.key, true]))); } }, [jump && jump.n]); /* the agent's claims show at once */
+  useEffect(() => { if (tab === "agents" && !agentViews.length) setTab("mine"); }, [agentViews.length]);
+  const byAgent = (c, id) => !!(c.work && agentViews.some((a) => a.id === c.work.agentId) && (!id || c.work.agentId === id));
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [fAssignee, setFAssignee] = useState(null);
   const [sel, setSel] = useState(() => new Set());
@@ -1698,10 +1758,10 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
   }, [intent]);
 
   const passAssignee = (c) => !fAssignee || fAssignee.length === 0 || fAssignee.includes(c.assignee);
-  const inTab = (c) => (tab === "mine" ? c.assignee === ME : tab === "under" ? false : true) && passAssignee(c);
+  const inTab = (c) => (tab === "mine" ? c.assignee === ME : tab === "under" ? false : tab === "agents" ? byAgent(c, null) : true) && passAssignee(c);
   const groups = GROUPS.map((g) => {
     const rows = claims.filter((c) => c.group === g.key && inTab(c));
-    return { ...g, rows, total: tab === "mine" || fAssignee ? rows.reduce((s, r) => s + r.amount, 0) : g.amount, count: tab === "mine" || fAssignee ? String(rows.length) : g.count };
+    return { ...g, rows, total: tab === "mine" || tab === "agents" || fAssignee ? rows.reduce((s, r) => s + r.amount, 0) : g.amount, count: tab === "mine" || tab === "agents" || fAssignee ? String(rows.length) : g.count };
   }).filter((g) => g.rows.length);
   const mineList = claims.filter((c) => c.assignee === ME && !myGone.includes(c.id) && passAssignee(c));
   const state = demo === "clear" ? (tab === "mine" ? "clear" : "live") : demo !== "live" ? demo : busy ? "loading" : (tab === "mine" ? mineList.length : groups.length) ? "live" : "empty";
@@ -1766,7 +1826,8 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
   const acceptStep = (c, i, a, kb) => {
     if (i === 0) { onMyStep(c.id, 1); notify("Accepted: " + a.title); if (kb) setTimeout(() => { const b = document.querySelector("#panel-" + c.id + " .st-active .btn.primary"); if (b) b.focus(); }, 80); return; }
     onMyStep(c.id, 2); notify("Accepted: " + a.title + ". Claim " + c.id + " is done and leaves My Claims. Nothing was sent in this prototype.");
-    setTimeout(() => { onMyGone(c.id); setSel((p) => { const n = new Set(p); n.delete(c.id); return n; });
+    setLeaving((p) => new Set([...p, c.id]));
+    setTimeout(() => { onMyGone(c.id); setLeaving((p) => { const n = new Set(p); n.delete(c.id); return n; }); setSel((p) => { const n = new Set(p); n.delete(c.id); return n; });
       if (kb) setTimeout(() => { const el = document.querySelector(".mypanel") || document.querySelector(".mytbl tbody .exp .ibtn"); if (el) el.focus(); }, 150); }, 700);
   };
 
@@ -1789,7 +1850,7 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
     <div className="clpage">
       <a className="skip" href="#claims-list" onClick={jumpToList}>Jump to claims list</a>
       <div className="cl-top">
-        <ClaimsTabs value={tab} onChange={setTab} notify={notify} />
+        <ClaimsTabs value={tab} onChange={setTab} notify={notify} withAgents={agentViews.length > 0} />
         <div className="cl-act">
           <ToggleButton icon="filter" label={filtersOpen ? "Hide filters" : "Show filters"} on={filtersOpen} dot={!filtersOpen && fAssignee !== null} onClick={() => setFiltersOpen(!filtersOpen)} />
           <ToggleButton icon="settings" label="Table settings" onClick={notify} />
@@ -1802,7 +1863,7 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
       </div>
       {filtersOpen && <FilterRow assignees={assignees} value={fAssignee} onChange={setFAssignee} onHide={() => setFiltersOpen(false)} />}
       {tab === "mine" ? (
-        <MyClaimsTable state={state} groups={state === "live" ? myGroups : []} sel={sel} onToggle={toggle} onToggleGroup={toggleMyGroup} onToggleAll={toggleAll} dir={dir}
+        <MyClaimsTable leaving={leaving} state={state} groups={state === "live" ? myGroups : []} sel={sel} onToggle={toggle} onToggleGroup={toggleMyGroup} onToggleAll={toggleAll} dir={dir}
           gOpen={myOpen} onToggleGroupOpen={(k) => setMyOpen((o) => (o[k] ? {} : { [k]: true }))} open={rowOpen} onToggleOpen={toggleClaimOpen} step={myStep} onAccept={acceptStep} onRetry={() => setDemo("live")} onTableKey={onTableKey}
           votes={votes} onVote={(k, v) => setVotes((p) => ({ ...p, [k]: p[k] === v ? null : v }))}
           onAssignClick={(el, ids) => openAssign(el, ids, false)} notify={notify} allDone={myGone.length > 0} claims={claims} goneIds={myGone} onWorkable={() => setTab("workable")} />
@@ -1812,12 +1873,12 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
           onAssignClick={(el, ids) => openAssign(el, ids, false)} onAgentClick={openAgent} onOpenClaim={setPanelId} canOpen={CLAIMS_PANEL} onRetry={() => setDemo("live")} />
       )}
       {sel.size > 0 && state === "live" && <BulkBar n={sel.size} onAssign={(el) => openAssign(el, [...sel], true)} onAsk={notify} onClear={() => { setSel(new Set()); setPop(null); }} />}
-      {pop && <AssignPopover anchor={pop.anchor} ids={pop.ids} claims={claims} list={assignees} onPick={pick} onClose={() => setPop(null)} />}
+      {pop && <AssignPopover anchor={pop.anchor} ids={pop.ids} claims={claims} list={assignees} agentsFull={agents} available={agentViews.map((a) => a.id)} onCreate={onCreateAgent ? () => { setPop(null); onCreateAgent(); } : null} onPick={pick} onClose={() => setPop(null)} />}
       {card && <AgentCard anchor={card.anchor} agent={dir[card.claim.assignee]} claim={card.claim} onClose={() => setCard(null)}
         onOpen={() => { setCard(null); goAgent(card.claim.assignee); }}
         onChange={(e) => { const c = card; setCard(null); setPop({ anchor: { ...c.anchor, above: false }, ids: [c.claim.id], bulk: false }); }} />}
       {panelClaim && <ClaimPanel claim={panelClaim} dir={dir} onClose={() => setPanelId(null)} onReview={review} onEdit={editProposal} onChat={sendChat} goAgent={goAgent} />}
-      {!present && <DemoSwitch value={demo} onChange={setDemo} />}
+      
     </div>
   );
 }
@@ -1912,7 +1973,8 @@ function SkillsCard({ skills, onManage }) {
   );
 }
 const SHOW_CONFIG = false; /* the configuration panel on the agent page is hidden for now */
-function AgentPage({ agent, claims, activity, dir, onUpdate, onRule, onApprove, onReview, onEdit, onChat, goClaims, notify, skills, onManageSkills, pickSkills, agents, cat, threads, onBack, onOpenThread, onNewThread, gen, onGen, goPA, pa, paStep, onPaAccept, focus, onFocused, embedded, ruleTips, rules, onAddRule, onSkipRule, onDropRule }) {
+function AgentPage({ agent, claims, activity, dir, onUpdate, onRule, onApprove, onReview, onEdit, onChat, goClaims, notify, skills, onManageSkills, pickSkills, agents, cat, threads, onBack, onOpenThread, onNewThread, gen, onGen, goPA, pa, paStep, onPaAccept, focus, onFocused, embedded, ruleTips, rules, onAddRule, onSkipRule, onDropRule, onEditAgent, onDuplicate, onDeleteAgent, onPause }) {
+  const [askDel, setAskDel] = useState(false);
   const [tab, setTab] = useState("tasks"); /* an agent opens on its Activity, the grouped table of its tasks */
   const [panelId, setPanelId] = useState(null);
   const [sel, setSel] = useState(() => new Set());
@@ -1927,7 +1989,7 @@ function AgentPage({ agent, claims, activity, dir, onUpdate, onRule, onApprove, 
   const state = agent.paused ? "Paused" : mine.some((c) => c.work.state === "working") ? "Running" : u.review > 0 ? "Waiting on you" : "Idle";
   const [q, setQ] = useState("");
   const f0 = focus && focus.agentId === agent.id ? focus.taskId : null; /* a task opened from Live activity */
-  const [pipeShut, setPipeShut] = useState(() => { const s = new Set(embedded ? ["needs", "reviewed", "working", "queued", "done"] : ["reviewed", "working", "queued", "done"]); /* inside a Home card every group starts collapsed */ if (f0) { const t = buildTasks(claims, activity, agents, gen || {}, pa || []).find((x) => x.id === f0); if (t) s.delete(t.grp); } return s; }); /* the tasks that need you start open, and the group of the task you came for */
+  const [pipeShut, setPipeShut] = useState(() => { const s = new Set(["needs", "reviewed", "working", "queued", "done"]); /* every group starts collapsed, as in the Hub cards */ if (f0) { const t = buildTasks(claims, activity, agents, gen || {}, pa || []).find((x) => x.id === f0); if (t) s.delete(t.grp); } return s; }); /* the tasks that need you start open, and the group of the task you came for */
   const [rowOpen, setRowOpen] = useState(() => new Set(f0 ? [f0] : [])); /* which tasks are expanded, like the claims in My Claims */
   useEffect(() => { if (!f0) return; const t = setTimeout(() => { const el = document.getElementById("row-" + f0) || document.getElementById("parow-" + f0.replace(/^pa-/, "")); if (el) el.scrollIntoView({ block: "center" }); onFocused && onFocused(); }, 150); return () => clearTimeout(t); }, []);
   const toggleRow = (id) => setRowOpen((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -1945,12 +2007,32 @@ function AgentPage({ agent, claims, activity, dir, onUpdate, onRule, onApprove, 
       <div className={"ag-grid" + (SHOW_CONFIG ? "" : " solo")}>
         <div className="ag-main">
           {!embedded && (
+            <div className="adp-h">
+              <div className="adp-t">
+                <div className="adp-tl"><h1>{agent.name}</h1><span className={"pl-pill " + (agent.paused ? "grey" : u.review > 0 ? "amber" : state === "Running" ? "green" : "grey")}><i />{agent.paused ? "Paused" : u.review > 0 ? "Needs you" : state === "Running" ? "Live" : "Idle"}</span></div>
+                {agent.description && <p className="adp-d">{agent.description}</p>}
+              </div>
+              <span className="grow" />
+              {(onPause || onDuplicate || onDeleteAgent) && (
+                <ExtMenu label={"More actions for " + agent.name} icon={MoreHorizontal}>{(close) => (
+                  <div className="xm-sec adp-menu">
+                    {onPause && <button className="xm-ck" onClick={() => { close(); onPause(); }}>{agent.paused ? <Play size={14} /> : <Pause size={14} />}{agent.paused ? "Resume" : "Pause"}</button>}
+                    {onDuplicate && <button className="xm-ck" onClick={() => { close(); onDuplicate(); }}><Copy size={14} />Duplicate</button>}
+                    {onDeleteAgent && <button className="xm-ck danger" onClick={() => { close(); setAskDel(true); }}><Trash2 size={14} />Delete</button>}
+                  </div>
+                )}</ExtMenu>
+              )}
+            </div>
+          )}
+          {askDel && <Dialog title={"Delete " + agent.name + "?"} confirmLabel="Delete agent" onCancel={() => setAskDel(false)} onConfirm={() => { setAskDel(false); onDeleteAgent(); }}><p>Its {mine.length} {mine.length === 1 ? "claim goes" : "claims go"} back unassigned and its threads are removed. This cannot be undone.</p></Dialog>}
+          {!embedded && (
           <div className="hub-stats agd-stats">
             {[["Worked", u.worked, Zap, "Tasks this agent has worked on"], ["Queue", u.queue, Clock, "Tasks waiting or in progress"], ["Review", u.review, ClipboardCheck, "Results waiting for your review"], ["Completion", pct + "%", CircleCheck, "The share of its tasks that are finished and reviewed"]].map(([l, v, I, tip]) => <div key={l} className="hub-stat" title={tip}><span className="hub-ic"><I size={16} /></span><span className="hub-sl">{l}</span><b>{v}</b></div>)}
           </div>
           )}
+          <div className={embedded ? "" : "adp-grid"}><div className="adp-left">
           <DsTableHeader
-            views={<DsTabs label="Agent views" value={tab} onChange={switchTab} tabs={[["tasks", "Activity"], ["threads", "Threads (" + threads.length + ")"]]} />}
+            views={<DsTabs label="Agent views" value={tab} onChange={switchTab} tabs={[["tasks", "Tasks"], ["threads", "Threads (" + threads.length + ")"]]} />}
             actions={tab === "threads" ? <button className="btn primary" onClick={() => onNewThread(agent)}>New thread</button> : <button className="btn primary" onClick={() => (agent.id === "prior-auth" ? goPA() : goClaims(agent.id))}>{agent.id === "prior-auth" ? "View in Prior Authorizations" : "View in Claims"}</button>}
             search={<label className="ds-search"><input aria-label={"Search " + (tab === "tasks" ? "activity" : "threads")} placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} /><Search size={16} /></label>}
           />
@@ -1988,7 +2070,7 @@ function AgentPage({ agent, claims, activity, dir, onUpdate, onRule, onApprove, 
           )}
           {tab === "tasks" && agent.id === "prior-auth" && (
             <div className="agd-box">
-              <PaTable lean collapsed={embedded} openId={f0 && f0.startsWith("pa-") ? f0.slice(3) : null} rows={(pa || []).filter((r) => !qq || (r.patient + " " + r.payer + " " + r.service + " " + (r.orders || []).join(" ")).toLowerCase().includes(qq))} step={paStep || {}} onAccept={onPaAccept} notify={notify} />
+              <PaTable lean collapsed openId={f0 && f0.startsWith("pa-") ? f0.slice(3) : null} rows={(pa || []).filter((r) => !qq || (r.patient + " " + r.payer + " " + r.service + " " + (r.orders || []).join(" ")).toLowerCase().includes(qq))} step={paStep || {}} onAccept={onPaAccept} notify={notify} />
             </div>
           )}
           {tab === "tasks" && agent.id !== "prior-auth" && (
@@ -1996,6 +2078,9 @@ function AgentPage({ agent, claims, activity, dir, onUpdate, onRule, onApprove, 
               <PipelineBox onGen={onGen} expanded={rowOpen} onExpand={toggleRow} notify={notify} onReview={onReview} onEdit={onEdit} emptyTitle={agentTasks.length ? "No tasks match." : undefined} emptyText={agentTasks.length ? "Try a different search." : undefined} tasks={kTasks} forceOpen={!!qq} shut={pipeShut} setShut={setPipeShut} cols="agent" sel={sel} onToggle={toggle} allSel={allReady} someSel={selected.length > 0} onToggleAll={() => setSel(allReady ? new Set() : new Set(ready.map((c) => c.id)))} />
             </div>
           )}
+          </div>
+          {!embedded && <AgentSideCards agent={agent} known={(skills || []).map((k) => k.name)} onEdit={onEditAgent} />}
+          </div>
         </div>
         {SHOW_CONFIG && (
         <aside className="ag-side" aria-label="Agent configuration">
@@ -2063,11 +2148,12 @@ function AgentRow({ r, open, onToggle, activity, onOpen, onPause, onDelete }) {
     </div>
   );
 }
-function PersonaSwitch({ value, onChange }) {
+function PersonaSwitch({ value, onChange, onRestart, top }) {
   return (
-    <div className="persona" role="group" aria-label="Demo: view as">
+    <div className={"persona" + (top ? " top" : "")} role="group" aria-label="Demo: view as">
       <span>View as</span>
-      {[["biller", "Biller"], ["manager", "Billing manager"]].map(([k, l]) => <button key={k} aria-pressed={value === k} className={value === k ? "on" : ""} onClick={() => onChange(k)}>{l}</button>)}
+      {[["biller", "Biller"], ["manager", "Billing manager"], ["frontdesk", "Front desk"]].map(([k, l]) => <button key={k} aria-pressed={value === k} className={value === k ? "on" : ""} onClick={() => onChange(k)}>{l}</button>)}
+      {onRestart && <><span className="persona-sep" aria-hidden="true" /><button className="persona-ic" onClick={onRestart} aria-label="Restart onboarding" title="Restart onboarding"><RotateCcw size={14} /></button></>}
     </div>
   );
 }
@@ -2164,7 +2250,7 @@ function HomeAgentRow({ r, u, cat, open, onToggle, onPause, onAskDelete, childre
   const id = "agent-" + a.id;
   return (
     <div className={"fc fc2 fc3" + (open ? " open" : "") + (a.paused ? " off" : "")} id={id} style={{ "--ac": "var(--fg2)" }}>
-      <div className="fc3-h" role="button" tabIndex={0} aria-expanded={open} aria-controls={id + "-b"} aria-label={(open ? "Collapse " : "Expand ") + a.name + ". " + state + ". " + u.review + " need review."} onClick={onToggle} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}>
+      <div className="fc3-h" role="button" tabIndex={0} aria-expanded={open} aria-controls={id + "-b"} aria-label={"Open " + a.name + ". " + state + ". " + u.review + " need review."} onClick={onToggle} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}>
         <span className="fc-ic big" title={cat || "No category"}><AgentMark color={agentColor(a)} size={28} /><i className={"fc-badge" + (run ? " run" : wait ? " wait" : "")} title={state} /></span>
         <div className="fc3-main">
           <span className="fc3-title"><b title={a.name}>{a.name}:</b><span className="fc3-desc" title={a.description || undefined}>{a.description || "No description yet"}</span>{a.paused && <em className="fc-tag grey">Paused</em>}</span>
@@ -2175,7 +2261,7 @@ function HomeAgentRow({ r, u, cat, open, onToggle, onPause, onAskDelete, childre
             <span title={"Completion: " + u.done + " of " + u.total + " tasks are finished and reviewed. It stays below 100% while results are waiting for you."}>Completion <b>{pct}%</b></span>
           </span>
         </div>
-        <ChevronDown size={18} className={"fc3-chev" + (open ? " up" : "")} aria-hidden="true" />
+        <ChevronRight size={18} className="fc3-chev" aria-hidden="true" />
         <div className="pm" ref={ref} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <button className="ibtn" aria-label={"Actions for " + a.name} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><MoreHorizontal size={18} /></button>
           {menu && (
@@ -2843,7 +2929,8 @@ function HubPage({ agents, claims, activity, onOpen, onNew, onPause, onDelete, p
   const [del, setDel] = useState(null);
   const [openCard, setOpenCard] = useState(() => homeCard || null); /* one agent open at a time */
   const [jump, setJump] = useState(null); /* a task picked in the Needs review column */
-  const [col, setCol] = useState(null); /* the column a tile opened: "review" or "team" */
+  const [col, setCol] = useState(() => (persona === "manager" ? null : "review")); /* billers start with Needs review open; managers start with Team */
+  useEffect(() => { setCol(persona === "manager" ? null : "review"); }, [persona]);
   const [teamFull, setTeamFull] = useState(false); /* Team takes the whole width */
   useEffect(() => { if (homeCard) { setOpenCard(homeCard); onHomeCardUsed && onHomeCardUsed(); } }, [homeCard]);
   const toggleCard = (id) => { setJump(null); setOpenCard((p) => (p === id ? null : id)); };
@@ -2886,7 +2973,7 @@ function HubPage({ agents, claims, activity, onOpen, onNew, onPause, onDelete, p
   const side = col === "review" ? "review" : mgr ? "team" : null; /* a manager always has Team open, Needs review can take its place */
   const review = allTasks.filter((t) => t.grp === "needs");
   const reviewBy = rows.map((r) => ({ a: r.a, list: review.filter((t) => t.agent.id === r.a.id) })).filter((g) => g.list.length);
-  const jumpTo = (t) => { setOpenCard(t.agent.id); setJump({ agentId: t.agent.id, taskId: t.id, n: Date.now() }); };
+  const jumpTo = (t) => onOpenTask && onOpenTask(t); /* a review item opens on its agent's page */
   return (
     <div className="hub fleet-home h3">
       <div className={"hub-stats" + (mgr ? " five" : "")}>
@@ -2911,7 +2998,7 @@ function HubPage({ agents, claims, activity, onOpen, onNew, onPause, onDelete, p
         <section className="h3-agents" aria-label="Top agents">
           <div className="h3-agh"><div className="dt-title"><h2>Top agents</h2></div><button className="btn neutral" onClick={onNew}><FigIcon name="add" size={18} />Add Agent</button></div>
           {rows.map((r) => (
-            <HomeAgentRow key={r.a.id} r={r} u={U(r.a)} cat={agentCat(r.a, tpls)} open={openCard === r.a.id} onToggle={() => toggleCard(r.a.id)} onPause={onPause} onAskDelete={setDel}>
+            <HomeAgentRow key={r.a.id} r={r} u={U(r.a)} cat={agentCat(r.a, tpls)} open={false} onToggle={() => onOpen(r.a)} onPause={onPause} onAskDelete={setDel}>
               {renderAgent && renderAgent(r.a, jump && jump.agentId === r.a.id ? { focus: { agentId: r.a.id, taskId: jump.taskId }, n: jump.n } : {})}
             </HomeAgentRow>
           ))}
@@ -3335,7 +3422,8 @@ function AddTrigger({ onAdd }) {
     </div>
   );
 }
-const LEVELS = [["suggest", "Suggest only", "Prepares a suggestion for each claim and waits for you."], ["prepare", "Prepare the change", "Builds the fix, such as the corrected claim, and waits for your approval."], ["act", "Act on its own", "Makes the change without waiting. Use it only for steps you trust."]];
+const LEVELS = [["suggest", "Assist", "Prepares the work and explains it. You do the step."], ["prepare", "Approve", "Prepares the change and does the step once you approve."], ["act", "Autopilot", "Does the step on its own when every condition you set is met."]];
+const BX_LV = { suggest: "assist", prepare: "approve", act: "auto" }, BX_LV_BACK = { assist: "suggest", approve: "prepare", auto: "act" }; /* the builder and the onboarding share the three levels */
 const PERMS = [["send", "Send or resubmit a claim"], ["post", "Post a payment"], ["writeoff", "Write off a balance"], ["appeal", "Send an appeal"]];
 const withSetup = (d) => ({ triggers: defaultTriggers(), notify: { when: "ready", app: true, slack: false }, level: "suggest", perms: { send: true, post: true, writeoff: true, appeal: true }, ...d });
 /* the agent's name is inferred from its instructions (the standard opening and closing lines are ignored) */
@@ -3346,7 +3434,131 @@ function inferName(text, taken) {
   let name = base, n = 2; while (taken.includes(name)) name = base + " " + n++;
   return name;
 }
-function AgentBuilder({ agents, onCreate, onCancel, seed, onBrowse, skills }) {
+/* "View all skills and connectors" inside How I will work */
+function SkillLibrary({ skills, instructions, onAddSkill }) {
+  const [tab, setTab] = useState("skills"), [q, setQ] = useState("");
+  const [on, setOn] = useState(() => Object.fromEntries(EXT.connectors.map((c) => [c.id, !!c.connected])));
+  const term = q.trim().toLowerCase();
+  const used = new Set((instructions.match(/\/([a-z0-9-]+)/gi) || []).map((x) => x.slice(1).toLowerCase()));
+  const sk = skills.filter((k) => !term || (k.name + " " + k.desc + " " + (k.cat || "")).toLowerCase().includes(term));
+  const cs = EXT.connectors.filter((c) => !term || (connLabel(c.id) + " " + c.desc + " " + c.cat).toLowerCase().includes(term));
+  return (
+    <div className="lib" role="region" aria-label="Skills and connectors">
+      <div className="lib-top">
+        <div className="seg lib-seg" role="tablist" aria-label="Skills and connectors">
+          <button role="tab" aria-selected={tab === "skills"} className={tab === "skills" ? "on" : ""} onClick={() => setTab("skills")}>Skills <em>{skills.length}</em></button>
+          <button role="tab" aria-selected={tab === "conn"} className={tab === "conn" ? "on" : ""} onClick={() => setTab("conn")}>Connectors <em>{EXT.connectors.length}</em></button>
+        </div>
+        <label className="ds-search lib-q"><input aria-label={tab === "skills" ? "Search skills" : "Search connectors"} placeholder={tab === "skills" ? "Search skills" : "Search connectors"} value={q} onChange={(e) => setQ(e.target.value)} /><Search size={16} /></label>
+      </div>
+      <ul className="lib-l">
+        {tab === "skills" ? sk.map((k) => { const u = used.has(k.name.toLowerCase()); return (
+          <li key={k.id} className="lib-r">
+            <span className="lib-ic" aria-hidden="true"><FileText size={14} /></span>
+            <span className="lib-t"><b>/{k.name}</b><span>{k.desc}</span></span>
+            {u ? <span className="ext-st"><i />In use</span> : <button className="btn" aria-label={"Add /" + k.name + " to the instructions"} onClick={() => onAddSkill(k)}>Add</button>}
+          </li>
+        ); }) : cs.map((c) => { const CI = c.icon || LayoutGrid; return (
+          <li key={c.id} className="lib-r">
+            <span className="lib-ic" aria-hidden="true"><CI size={14} /></span>
+            <span className="lib-t"><b>{connLabel(c.id)}</b><span>{c.desc}</span></span>
+            {on[c.id] ? <span className="ext-st"><i />Connected</span> : <button className="btn" onClick={() => setOn((p) => ({ ...p, [c.id]: true }))}>Connect</button>}
+          </li>
+        ); })}
+        {(tab === "skills" ? sk : cs).length === 0 && <li className="onb-empty">Nothing matches.</li>}
+      </ul>
+      <p className="onb-small">{tab === "skills" ? "Add puts the skill on a new line of the instructions. You can also type / in the instructions." : "Connectors are shared with the whole team. Prototype: nothing is connected for real."}</p>
+    </div>
+  );
+}
+/* The agent page's settings column: a section per customization, a short summary, and a pencil to edit */
+function AgentSideCards({ agent, known, onEdit }) {
+  const s = withSetup({ ...agent }), color = agentColor(agent);
+  const L = OB_LEVELS.find((l) => l.k === BX_LV[s.level || "suggest"]) || OB_LEVELS[0];
+  const asks = PERMS.filter(([k]) => s.perms && s.perms[k]).map(([k]) => ({ send: "Send", post: "Post", writeoff: "Write off", appeal: "Appeal" })[k]);
+  const used = skillTokens(s.instructions || "", EXT.skills); /* skills are objects with a name */
+  const colorName = (PERSONAL_COLORS.find(([c]) => c === color) || [null, "Its own color"])[1];
+  const docs = s.context || [];
+  const sec = (key, title, chip, text, more) => (
+    <section key={key} className="adp-si" aria-labelledby={"adp-si-" + key}>
+      <div className="adp-si-h">
+        <h3 id={"adp-si-" + key}>{title}</h3>
+        {chip && <span className="adp-chip">{chip}</span>}
+        {onEdit && <button className="ibtn adp-pen" aria-label={"Edit " + title.toLowerCase()} title="Edit" onClick={onEdit}><Pencil size={14} /></button>}
+      </div>
+      {text && <p className="adp-si-t">{text}</p>}
+      {more}
+    </section>
+  );
+  return (
+    <aside className="adp-side" aria-label="Agent settings">
+      <div className="adp-sc">
+        {sec("me", "Personalization", <><i className="adp-sw" style={{ background: color }} />{colorName}</>, agent.name)}
+        {sec("how", "How I will work", used.length ? used.length + (used.length === 1 ? " skill" : " skills") : null, (s.instructions || "No instructions yet.").split("\n").filter(Boolean).join(" "))}
+        {sec("next", "What happens next", "Level " + L.n + " · " + L.l, OB_LV_SUB[L.k])}
+        {sec("perm", "Permissions", asks.length + " of " + PERMS.length + " need approval", asks.length ? "Asks you first to " + PERMS.filter(([k]) => s.perms && s.perms[k]).map(([, l]) => l.charAt(0).toLowerCase() + l.slice(1)).join(", ") + "." : "Nothing needs your approval.")}
+        {sec("where", "Where I work", docs.length + (docs.length === 1 ? " document" : " documents"), docs.length ? docs.join(", ") : "No documents yet.")}
+        {sec("when", "When I run", null, triggersSummary(s.triggers))}
+        {sec("tell", "How I tell you", null, notifySum(s.notify))}
+        {sec("rule", "Auto-assign", s.rule && s.rule.on ? "On" : "Off", s.rule ? s.rule.payer + " claims" : "No rule yet.")}
+      </div>
+    </aside>
+  );
+}
+/* Settings tab on the agent page: every customization, read-only, each with Edit */
+const notifySum = (n) => { if (!n) return "When results are ready, in the app"; const w = ({ ready: "When results are ready", daily: "Once a day, in a summary", never: "Never" })[n.when] || "When results are ready"; const wh = [n.app && "in the app", n.slack && "in Slack"].filter(Boolean).join(" and "); return w + (n.when !== "never" && wh ? ", " + wh : ""); };
+function AgentSettingsView({ agent, known, onEdit }) {
+  const s = withSetup({ ...agent }), color = agentColor(agent);
+  const L = OB_LEVELS.find((l) => l.k === BX_LV[s.level || "suggest"]) || OB_LEVELS[0];
+  const asks = PERMS.filter(([k]) => s.perms && s.perms[k]).map(([k]) => ({ send: "Send", post: "Post", writeoff: "Write off", appeal: "Appeal" })[k]);
+  const used = skillTokens(s.instructions || "", known || []);
+  const colorName = (PERSONAL_COLORS.find(([c]) => c === color) || [null, "Its own color"])[1];
+  const edit = <button className="btn-ter" onClick={onEdit}><Pencil size={14} />Edit</button>;
+  return (
+    <div className="bx-in started bx-cards adp-set">
+      {bxCard(<Pencil size={18} />, "Personalization", null, <div className="pz"><span className="pz-prev" aria-hidden="true" style={{ "--c": color }}><AgentMark color={color} size={40} /></span><div className="pz-f"><div className="adp-kv"><span>Name</span><b>{agent.name}</b></div><div className="adp-kv"><span>Emblem color</span><b><i className="adp-sw" style={{ background: color }} />{colorName}</b></div></div></div>, "adp-h-me", edit)}
+      {bxCard(<ClipboardCheck size={18} />, "How I will work", null, (
+        <>
+          <div className="adp-instr">{(s.instructions || "No instructions yet.").split("\n").filter(Boolean).map((l, i) => <p key={i}>{l}</p>)}</div>
+          {used.length > 0 && <div className="sl-hint"><span className="sl-used">Skills used: {used.map((n) => <span key={n} className="ext-chip">{n}</span>)}</span></div>}
+        </>
+      ), "adp-h-how", edit)}
+      {bxCard(<Gauge size={18} />, "What happens next", null, (
+        <>
+          <div className="adp-lv"><span className="adp-lv-n">Level {L.n}</span><b>{L.l}</b><span>{OB_LV_SUB[L.k]}</span></div>
+          <div className="adp-kv"><span>Always ask me first</span><b>{asks.length ? asks.join(", ") : "Nothing"}</b></div>
+        </>
+      ), "adp-h-next", edit)}
+      {bxCard(<Plug size={18} />, "Where I work", null, (s.context || []).length ? <ul className="ag-docs">{s.context.map((x) => <li key={x}><FileText size={14} />{x}</li>)}</ul> : <p className="ag-muted">No documents yet.</p>, "adp-h-where", edit)}
+      {bxCard(<Clock size={18} />, "When I run", triggersSummary(s.triggers), null, "adp-h-when", edit)}
+      {bxCard(<Bell size={18} />, "How I tell you", notifySum(s.notify), null, "adp-h-notify", edit)}
+      {bxCard(<Users size={18} />, "Auto-assign", s.rule ? s.rule.payer + " claims, " + (s.rule.on ? "on" : "off") : "No rule", null, "adp-h-rule", edit)}
+    </div>
+  );
+}
+/* a settings card, the same one Set up your team uses */
+const bxCard = (icon, title, sub, body, id, aside) => (
+  <section className="onb-sc" aria-labelledby={id} key={id}>
+    <div className="onb-sc-h"><span className="onb-sc-ic" aria-hidden="true">{icon}</span><span className="onb-sc-t"><h3 id={id}>{title}</h3>{sub && <span>{sub}</span>}</span>{aside && <span className="bx-aside">{aside}</span>}</div>
+    {body && <div className="onb-sc-b">{body}</div>}
+  </section>
+);
+/* what the agent would do with three made-up claims at its level and approvals */
+function bxPreview(d) {
+  const ask = PERMS.filter(([k]) => d.perms[k]).map(([, l]) => l.charAt(0).toLowerCase() + l.slice(1));
+  return [["Claim CL-41207", "9:05 AM", ""], ["Claim CL-41219", "9:12 AM", "ask"], ["Claim CL-41233", "9:20 AM", "missing"]].map(([label, time, flag]) => {
+    let txt;
+    if (!d.instructions.trim()) txt = "Add instructions and I will show what I would do.";
+    else if (flag === "missing") txt = "Something is missing, so I would tell you why and what you need to do.";
+    else if (d.level === "suggest") txt = "I would prepare the work as your instructions say and explain it. You do the step.";
+    else if (d.level === "prepare") txt = "I would prepare the change as your instructions say. It waits for your approval.";
+    else if (flag === "ask" && ask.length) txt = "I would prepare the change, then ask you first because it would " + ask[0] + ".";
+    else txt = "I would make the change on my own as your instructions say, and log it.";
+    return { label, time, txt };
+  });
+}
+function AgentBuilder({ agents, onCreate, onCancel, seed, onBrowse, skills, templates = [], onPick, pickedId = "blank", mode }) {
+  const editing = mode === "edit";
   const blank = () => withSetup({ name: "", description: "", instructions: "", context: [], rule: null });
   const [draft, setDraft] = useState(seed ? withSetup(seed.draft) : blank());
   const [note, setNote] = useState(seed ? seed.reply : ""); /* what the builder did, shown inside the Instructions box */
@@ -3356,6 +3568,16 @@ function AgentBuilder({ agents, onCreate, onCancel, seed, onBrowse, skills }) {
   const [busy, setBusy] = useState(false);
   const [doc, setDoc] = useState("");
   const [flash, setFlash] = useState(0); /* lights the name for a moment when the system sets it */
+  const [conns, setConns] = useState(() => Object.fromEntries(Object.entries(OB_CLINIC_CONNS).map(([k, c]) => [k, c[2] === "air" ? "air" : "none"])));
+  const [demoConn, setDemoConn] = useState(false), [allPrev, setAllPrev] = useState(false), [tq, setTq] = useState("");
+  const [showLib, setShowLib] = useState(false);
+  const [tf, setTf] = useState({ k: "all" }); /* the template filter: all, a category, or what it works with */
+  const tHit = (t) => !tq.trim() || (t.name + " " + t.desc + " " + t.cat + " " + t.skills.join(" ")).toLowerCase().includes(tq.trim().toLowerCase());
+  const tMatch = (t, v) => v.k === "all" || (v.k === "cat" && t.cat === v.v) || (v.k === "conn" && connectorsFor(t).includes(v.v));
+  const tCount = (v) => templates.filter((t) => tHit(t) && tMatch(t, v)).length;
+  const tCats = [...new Set(templates.map((t) => t.cat))];
+  const tConns = (() => { const n = {}; templates.forEach((t) => connectorsFor(t).forEach((c) => { n[c] = (n[c] || 0) + 1; })); return Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b)); })();
+  const tShown = templates.filter((t) => tHit(t) && tMatch(t, tf));
   const alive = useRef(true), touched = useRef(!!seed), nameT = useRef(null); /* touched: you renamed it, so we stop inferring */
   useEffect(() => () => { alive.current = false; clearTimeout(nameT.current); }, []);
   const taken = agents.map((a) => a.name);
@@ -3448,49 +3670,90 @@ function AgentBuilder({ agents, onCreate, onCancel, seed, onBrowse, skills }) {
     <div className="bx">
       <header className="bx-bar">
         <button className="ibtn" aria-label="Back to Agents" onClick={onCancel}><ArrowLeft size={18} /></button>
-        <span className="bx-tile sm"><AgentEmblem size={20} animate={busy} /></span>
+        <span className="bx-tile sm">{d.color ? <AgentMark color={d.color} size={20} /> : <AgentEmblem size={20} animate={busy} />}</span>
         <label className={"bx-nm" + (flash ? " flash" : "")} key={"nm" + flash} title="Rename the agent"><input aria-label="Agent name" placeholder="New agent" value={d.name} style={{ width: Math.max(9, d.name.length + 2) + "ch" }} onChange={(e) => { touched.current = true; set({ name: e.target.value }); }} /><Pencil size={14} /></label>
-        <span className="bx-pill">Draft</span>
+        <span className="bx-pill">{editing ? "Editing" : "Draft"}</span>
         <span className="grow" />
-        <span className="bx-fmsg">{drafting ? "Drafting your agent" : !d.instructions.trim() ? "Add instructions to continue." : "You can change all of this later."}</span>
+        <span className="bx-fmsg">{drafting ? "Drafting your agent" : !d.instructions.trim() ? "Add instructions to continue." : (editing ? "Changes apply to new work." : "You can change all of this later.")}</span>
         <button className="btn" onClick={onCancel}>Cancel</button>
-        <button className="btn primary" disabled={!ready} onClick={create}>Create agent</button>
+        <button className="btn primary" disabled={!ready} onClick={create}>{editing ? "Save changes" : "Create agent"}</button>
       </header>
-      <div className="bx-body">
-        <div className="bx-in started">
-          <section className="bx-ins" aria-label="Instructions section">
-            <div className="bx-sh">
-              <span className="bx-ci"><ClipboardCheck size={18} /></span>
-              <div><h2>Instructions</h2></div>
-              {!drafted && <button className="btn bx-draft" disabled={!d.instructions.trim() || busy} onClick={() => run(d.instructions, false)}><AgentEmblem size={16} animate={busy} />Draft with AI</button>}
-            </div>
-            {drafting ? skel(5) : <SkillTextarea label="Instructions" autoFocus={!seed} skills={skills || []} placeholder="Describe what the agent should do, or write the instructions, one per line." rows={Math.min(14, Math.max(6, d.instructions.split("\n").length + 1))} value={d.instructions} onChange={onInstructions} />}
-            {!drafting && <div className="sl-hint">Type <kbd>/</kbd> to use a skill.{skillTokens(d.instructions, known).length > 0 && <span className="sl-used"> Skills used: {skillTokens(d.instructions, known).map((n) => <span key={n} className="ext-chip">{n}</span>)}</span>}</div>}
-            {note && !drafting && <div className="bx-nt" aria-live="polite"><AgentEmblem size={18} animate={false} /><span>{note}</span>{snap && <button className="link" onClick={undo}>Undo</button>}</div>}
-            <div className="bx-tpl">
-              {fromTpl
-                ? <button className="link bx-browse" onClick={onBrowse}>Choose a different template</button>
-                : drafted
-                ? <><span className="bx-tl-l">Refine the draft</span><div className="bx-chips">{FOLLOWUPS.map((f) => <button key={f} className="bx-chip" disabled={busy} onClick={() => run(f, true)}>{f}</button>)}</div></>
-                : <button className="link bx-browse" onClick={onBrowse}>Browse templates</button>}
-            </div>
-          </section>
-          <section className="bx-set" aria-label="Agent settings">
-            <h2 className="bx-h2">Settings</h2>
-            <div className="bx-list">
-              {TILES.map(([k, I, title]) => (
-                <div key={k} className={"bx-sc" + (sel === k ? " on" : "")}>
-                  <button className="bx-tl" aria-expanded={sel === k} aria-controls={"bx-ed-" + k} onClick={() => setSel(sel === k ? null : k)}>
-                    <span className="bx-ci"><I size={18} /></span>
-                    <span className="bx-ct"><b>{title}</b><span>{sum[k]}</span></span>
-                    <ChevronDown size={16} className={"bx-cv" + (sel === k ? " up" : "")} />
-                  </button>
-                  {sel === k && <div className="bx-ed" id={"bx-ed-" + k} role="region" aria-label={title + " settings"}>{editors[k]}</div>}
+      <div className={"bx-split" + (editing ? " one" : "")}>
+        {!editing && <aside className="onb-list bx-tlist" aria-label="Templates">
+          <h2 className="onb-list-h">Start from</h2>
+          <div className="bx-tqrow">
+            <label className="ds-search bx-tq"><input aria-label="Search templates" placeholder="Search templates" value={tq} onChange={(e) => setTq(e.target.value)} /><Search size={16} /></label>
+            <ExtMenu label="Filter templates" iconNode={<><FigIcon name="filter" size={16} />{tf.k !== "all" && <i className="fil-dot" />}</>}>{(close) => (
+              <div className="bx-tf">
+                <div className="xm-sec"><b>Category</b>
+                  {[{ k: "all" }, ...tCats.map((c) => ({ k: "cat", v: c }))].map((v) => { const on = tf.k === v.k && tf.v === v.v; return <button key={v.k + (v.v || "")} role="menuitemradio" aria-checked={on} className={"xm-ck bx-tf-o" + (on ? " on" : "")} onClick={() => { setTf(v); close(); }}><span>{v.k === "all" ? "All templates" : v.v}</span><em>{tCount(v)}</em>{on && <Check size={14} />}</button>; })}
                 </div>
-              ))}
-            </div>
-          </section>
+                <div className="xm-sec"><b>Works with</b>
+                  {tConns.map((c) => { const v = { k: "conn", v: c }, on = tf.k === "conn" && tf.v === c; const CI = (EXT.connectors.find((x) => x.id === c) || {}).icon || LayoutGrid; return <button key={c} role="menuitemradio" aria-checked={on} className={"xm-ck bx-tf-o" + (on ? " on" : "")} onClick={() => { setTf(v); close(); }}><CI size={14} aria-hidden="true" /><span>{connLabel(c)}</span><em>{tCount(v)}</em>{on && <Check size={14} />}</button>; })}
+                </div>
+              </div>
+            )}</ExtMenu>
+          </div>
+          {tf.k !== "all" && <div className="bx-tfa"><span className="bx-tfc">{tf.k === "conn" ? connLabel(tf.v) : tf.v}<button aria-label={"Remove filter " + (tf.k === "conn" ? connLabel(tf.v) : tf.v)} onClick={() => setTf({ k: "all" })}><X size={12} /></button></span><span className="bx-tfn">{tShown.length} {tShown.length === 1 ? "template" : "templates"}</span></div>}
+          <ul>
+            <li><button className={"onb-li" + (pickedId === "blank" ? " on" : "")} aria-current={pickedId === "blank" ? "true" : undefined} onClick={() => onPick && onPick(null)}><span className="bx-tic blank" aria-hidden="true"><Plus size={16} /></span><span className="onb-li-t"><b>Start from blank</b><span>Write the instructions yourself, or draft them with AI.</span></span></button></li>
+            {tShown.map((t) => { const I = t.icon; return (
+              <li key={t.id}><button className={"onb-li" + (pickedId === t.id ? " on" : "")} aria-current={pickedId === t.id ? "true" : undefined} onClick={() => onPick && onPick(t)}><span className="bx-tic" aria-hidden="true"><I size={16} /></span><span className="onb-li-t"><b>{t.name}</b><span>{t.desc}</span></span></button></li>
+            ); })}
+          </ul>
+          {tShown.length === 0 && <p className="onb-empty">No templates match. <button className="btn-ter" onClick={() => { setTf({ k: "all" }); setTq(""); }}>Clear search and filter</button></p>}
+        </aside>}
+      <div className="bx-body">
+        <div className="bx-in started bx-cards">
+          {bxCard(<Pencil size={18} />, "Personalization", "Give your agent a name and a color, so you can spot its work.", (
+            <PersonalCard name={d.name} placeholder="New agent" onName={(v) => { touched.current = true; set({ name: v }); }} color={d.color || MARK_COLORS[hashId(String(d.name || "new")) % MARK_COLORS.length]} onColor={(c) => set({ color: c })} />
+          ), "bx-h-me")}
+          {bxCard(<ClipboardCheck size={18} />, "How I will work", "Your instructions, one per line. Type / to use a skill.", (
+            <>
+              {drafting ? skel(5) : <SkillTextarea label="Instructions" autoFocus={!seed} skills={skills || []} placeholder="Describe what the agent should do, or write the instructions, one per line." rows={Math.min(14, Math.max(6, d.instructions.split("\n").length + 1))} value={d.instructions} onChange={onInstructions} />}
+              {!drafting && skillTokens(d.instructions, known).length > 0 && <div className="sl-hint"><span className="sl-used">Skills used: {skillTokens(d.instructions, known).map((n) => <span key={n} className="ext-chip">{n}</span>)}</span></div>}
+              {!drafting && <button className="btn-ter bx-lib-t" aria-expanded={showLib} onClick={() => setShowLib(!showLib)}>{showLib ? <ChevronDown size={14} className="up" /> : <ChevronDown size={14} />}{showLib ? "Hide skills and connectors" : "View all skills and connectors"}</button>}
+              {showLib && !drafting && <SkillLibrary skills={skills || []} instructions={d.instructions} onAddSkill={(k) => onInstructions(d.instructions.replace(/\s+$/, "") + (d.instructions.trim() ? "\n" : "") + "Use /" + k.name + ".")} />}
+              {note && !drafting && <div className="bx-nt" aria-live="polite"><AgentEmblem size={18} animate={false} /><span>{note}</span>{snap && <button className="link" onClick={undo}>Undo</button>}</div>}
+              {!fromTpl && drafted && <div className="bx-tpl"><span className="bx-tl-l">Refine the draft</span><div className="bx-chips">{FOLLOWUPS.map((f2) => <button key={f2} className="bx-chip" disabled={busy} onClick={() => run(f2, true)}>{f2}</button>)}</div></div>}
+            </>
+          ), "bx-h-how", !drafted && <button className="btn bx-draft" disabled={!d.instructions.trim() || busy} onClick={() => run(d.instructions, false)}><AgentEmblem size={16} animate={busy} />Draft with AI</button>)}
+          {bxCard(<Gauge size={18} />, "What happens next", "How much should I do on my own?", (
+            <>
+              <LevelCard color={d.color || MARK_COLORS[hashId(String(d.name || "new")) % MARK_COLORS.length]} level={BX_LV[d.level]} onLevel={(k) => set({ level: BX_LV_BACK[k] })}
+ />
+            </>
+          ), "bx-h-next")}
+          {bxCard(<ShieldCheck size={18} />, "Permissions", PERMS.filter(([k]) => d.perms[k]).length + " of " + PERMS.length + " steps need your approval", (
+            <PermList items={PERMS} value={d.perms} onToggle={(k) => set({ perms: { ...d.perms, [k]: !d.perms[k] } })} />
+          ), "bx-h-perm")}
+          {bxCard(<Plug size={18} />, "Where I work", "Documents I read, and sign-ins and inboxes shared with the whole team.", (
+            <>
+              <h4 className="bx-sub">Documents</h4>
+              {editors.context}
+              <h4 className="bx-sub">Sign-ins and inboxes</h4>
+              {Object.entries(OB_CLINIC_CONNS).map(([k, c]) => { const lab = conns[k] === "air" ? "Already in Air" : conns[k] === "connected" ? "Connected" : demoConn && c[1] === "sign" ? "Demo sign-in" : null; return (
+                <div key={k} className="onb-conn">
+                  <span className="onb-ci" aria-hidden="true">{c[1] === "inbox" ? <MessageSquare size={16} /> : <Lock size={16} />}</span>
+                  <span className="onb-cn"><b>{c[0]}</b><span>{c[1] === "sign" ? "Sign-in" : "Inbox"} · shared with the team</span></span>
+                  {lab ? <span className="ext-st"><i />{lab}</span> : <button className="btn" onClick={() => setConns((p) => ({ ...p, [k]: "connected" }))}>Connect</button>}
+                </div>
+              ); })}
+              {!demoConn && <button className="btn-ter" onClick={() => setDemoConn(true)}>Use demo sign-ins for all</button>}
+              <p className="onb-small">Prototype: do not enter real sign-ins. Nothing typed here is saved or sent. Connecting is never required to create the agent.</p>
+            </>
+          ), "bx-h-where")}
+          {bxCard(<Clock size={18} />, "When I run", sum.triggers, editors.triggers, "bx-h-when")}
+          {bxCard(<Bell size={18} />, "How I tell you", sum.notify, editors.notify, "bx-h-notify")}
+          {bxCard(<Users size={18} />, "Auto-assign", sum.rule, editors.rule, "bx-h-rule")}
+          {bxCard(<Sparkles size={18} />, "Here's how I'd handle this (3)", "Three made-up claims at your current setting.", (
+            <>
+              <ul className="onb-log" aria-live="polite">{bxPreview(d).map((x) => <li key={x.label}><i aria-hidden="true" /><span className="onb-lg-b"><b>{x.label}</b><span className={allPrev ? "" : "clamp"}>{x.txt}</span></span><em>{x.time}</em></li>)}</ul>
+              <button className="btn-ter" onClick={() => setAllPrev(!allPrev)}>{allPrev ? "Show less" : "Show all"}</button>
+            </>
+          ), "bx-h-prev")}
         </div>
+      </div>
       </div>
     </div>
   );
@@ -3499,9 +3762,948 @@ function AgentBuilder({ agents, onCreate, onCancel, seed, onBrowse, skills }) {
 /* ---------- App ---------- */
 
 
+/* ---------- First-run onboarding: meet the team of agents you will direct (concept, synthetic data) ---------- */
+const OB_LEVELS = [
+  { k: "assist", n: 1, l: "Assist", i: ["I prepare the work and explain it."], y: ["You do the step.", "You confirm every update."] },
+  { k: "approve", n: 2, l: "Approve", i: ["I prepare the work.", "I do the step once you approve."], y: ["You approve or send back every draft."] },
+  { k: "auto", n: 3, l: "Autopilot", i: ["I do the step on my own when every condition you set is met."], y: ["You handle exceptions and gaps.", "You handle anything I can't finish."] },
+];
+const OB_ASK = [["send", "Send", "sends something outside Air"], ["post", "Post", "posts a payment"], ["writeoff", "Write off", "writes off a balance"]];
+const OB_NEVER = "Never sends, posts or changes a record without your approval.";
+const OB_STUCK = "When I can't finish, I tell you why and what you need to do, and I may suggest a rule so I can finish next time.";
+const OBA = (id, name, color, job, when, steps, sources, scope, needs, trig, act, src, miss, ex, kind, unit, stuck, preset) => ({ id, name, color, job, when, steps, sources, scope, needs, trig, act, src, miss, ex, kind, unit, stuck, preset: !!preset });
+const OB_AGENTS = Object.fromEntries([
+  OBA("denial-sorting", "Denial Sorting", "#d6336c", "Sorts new denials by reason and sends each one to the right next step.", "Every morning, and when a remittance with a denial arrives.",
+    ["Reads each new denial and its reason code.", "Groups denials by reason and payer.", "Pulls the patient's other claims that may share the cause.", "Puts each one in the right queue with a short note."],
+    ["Remittances", "Claim history", "Payer denial codes"], "Denials · Availity", ["availity"],
+    ["a remittance with a denial arrives", "the morning run starts"], "sort the denial and pick its next step", ["the denial code and the claim history", "the remittance and the payer's rules"], ["add a claim note and ask you", "send a task to the biller on the claim"],
+    [["Claim CL-30412, CO-16", "8:42 AM", ""], ["Claim CL-30455, CO-197", "8:47 AM", "missing"], ["Claim CL-30481, PR-1", "8:55 AM", ""]], "denial sorts", "Claim CL-", ["The remittance for this claim has no reason code.", "Open the remittance and add the reason, or tell me where to find it.", "a remittance has no reason code"]),
+  OBA("fix-drafting", "Fix Drafting", "#6d4fe0", "Drafts the fix for a denied or rejected claim so it is ready to resubmit.", "When a denial is sorted or a claim is rejected.",
+    ["Reads the denial and the claim.", "Finds what needs to change in the chart and the codes.", "Drafts the corrected claim, with frequency code 7 when needed.", "Leaves the draft for your approval."],
+    ["Visit notes", "Claim history", "Payer policies"], "Denials and rejections · Availity", ["availity"],
+    ["a denial is sorted", "a claim is rejected"], "draft the fix", ["the denial code and the visit note", "the payer policy and the claim history"], ["send a task to the ordering provider", "add a claim note and ask you"],
+    [["Claim CL-30412, missing modifier", "9:02 AM", ""], ["Claim CL-30477, wrong date of service", "9:10 AM", ""], ["Claim CL-30490, no visit note", "9:18 AM", "missing"]], "claim fixes", "Claim CL-", ["The visit note for this claim is not in the chart.", "Add the visit note, or ask the provider to sign it.", "the visit note is missing"]),
+  OBA("appeals-drafting", "Appeals Drafting", "#e8590c", "Drafts appeal letters with the payer policy and the records that support them.", "When a denial needs an appeal, before the deadline.",
+    ["Checks the appeal deadline.", "Pulls the records the payer asked for.", "Drafts the appeal letter and quotes the policy.", "Leaves the packet for your approval before anything is sent."],
+    ["Payer appeal rules", "Visit notes", "Remittances"], "Appeals · eviCore", ["evicore"],
+    ["a denial is marked for appeal", "the deadline is under 10 days"], "draft the appeal and the packet", ["the payer policy and the visit note", "the remittance and the medical records"], ["send a records request to the clinic", "add a claim note and ask you"],
+    [["Claim CL-29980, medical necessity", "9:20 AM", "send"], ["Claim CL-30011, timely filing", "9:31 AM", ""], ["Claim CL-30102, no records", "9:44 AM", "missing"]], "appeals", "Claim CL-", ["The payer asked for records that are not in Air.", "Upload the records, or send a request to the clinic.", "the payer asks for records that are not in Air"]),
+  OBA("claim-watch", "Claim Watch", "#12a594", "Watches claims that are waiting on a payer and tells you when something changes.", "Every few hours, on claims that are waiting.",
+    ["Checks the status of waiting claims.", "Notices denials, record requests and payments.", "Defers claims that are still in process, with a reason and an expiry.", "Brings you anything that needs a decision."],
+    ["Claim status (276/277)", "Payer portals", "Remittances"], "Waiting claims · Availity", ["availity"],
+    ["a claim has waited 14 days", "the afternoon check runs"], "check the claim and defer it if it is still in process", ["the claim status response", "the payer portal"], ["add a claim note and ask you", "send a claim status inquiry again tomorrow"],
+    [["Claim CL-28877, in process", "10:05 AM", ""], ["Claim CL-28901, records requested", "10:12 AM", ""], ["Claim CL-28950, no response", "10:20 AM", "missing"]], "claim checks", "Claim CL-", ["The payer portal did not answer for this claim.", "Check the portal sign-in, or call the payer.", "the payer portal does not answer"]),
+  OBA("remittance-reading", "Remittance Reading", "#f08c00", "Reads remittances and matches each payment line to its claim.", "When an ERA or a scanned EOB arrives.",
+    ["Reads the remittance.", "Matches each line to its claim.", "Flags lines that do not match.", "Hands the matched lines to posting."],
+    ["ERAs", "Scanned EOBs", "Deposits"], "Payments · clinic work email", ["email"],
+    ["an ERA arrives", "a scanned EOB lands in the inbox"], "read the remittance and match each line to its claim", ["the ERA and the deposit", "the scanned EOB"], ["flag the line for you", "look for the EOB in the clinic inbox"],
+    [["ERA ER-7731, 12 lines", "8:30 AM", ""], ["EOB EB-2210, 3 lines", "8:41 AM", ""], ["ERA ER-7740, 1 line with no claim", "8:52 AM", "missing"]], "remittance matches", "ERA ER-", ["One payment line has no matching claim.", "Find the claim, or mark the line for the payer.", "a payment line has no matching claim"]),
+  OBA("posting-drafting", "Posting Drafting", "#2f9e44", "Builds the payment lines the posting engine could not post on its own.", "When a payment needs manual lines.",
+    ["Reads the payment and the claim.", "Builds the payment lines in the posting tool.", "Checks the totals against the deposit.", "Leaves the posting for your approval."],
+    ["ERAs", "Deposits", "Contracts"], "Manual posting · clinic work email", ["email"],
+    ["a payment needs manual lines", "the morning run starts"], "build the payment lines", ["the remittance and the deposit", "the contract and the remittance"], ["flag the payment for you", "add a claim note and ask you"],
+    [["Payment PY-5510, 4 lines", "9:05 AM", "post"], ["Payment PY-5522, 2 lines", "9:16 AM", "post"], ["Payment PY-5531, deposit not found", "9:24 AM", "missing"]], "postings", "Payment PY-", ["The deposit for this payment is not in Air yet.", "Check the bank deposit, then tell me to try again.", "the deposit is not in Air yet"]),
+  OBA("underpayment-check", "Underpayment Check", "#0c8599", "Compares each payment with the contract and flags what was paid short.", "After a payment is posted.",
+    ["Reads the posted payment.", "Compares it with the contract rate.", "Flags any amount paid short.", "Suggests a dispute when it is worth it."],
+    ["Contracts", "Fee schedules", "Remittances"], "Posted payments · Air data", [],
+    ["a payment is posted", "the weekly review runs"], "compare the payment with the contract", ["the contract rate and the remittance", "the fee schedule"], ["flag it for you", "add a claim note and ask you"],
+    [["Claim CL-31002, paid short", "11:02 AM", ""], ["Claim CL-31018, paid in full", "11:10 AM", ""], ["Claim CL-31044, no contract on file", "11:21 AM", "missing"]], "underpayment checks", "Claim CL-", ["There is no contract on file for this payer.", "Upload the contract, or tell me which fee schedule to use.", "there is no contract on file"], true),
+  OBA("eob-finder", "EOB Finder", "#1132ee", "Finds the EOB a payment is missing, in the inbox, the fax or the payer portal.", "When a payment arrives without its EOB.",
+    ["Looks for the EOB in the clinic inbox.", "Checks the fax line.", "Checks the payer portal.", "Attaches the EOB to the payment."],
+    ["Clinic work email", "Fax", "Payer portals"], "Missing EOBs · fax and Availity", ["availity"],
+    ["a payment arrives without an EOB", "the morning run starts"], "find the EOB and attach it", ["the fax line and the clinic inbox", "the payer portal"], ["ask you where to look", "request the EOB from the payer"],
+    [["Payment PY-5560", "10:31 AM", ""], ["Payment PY-5571", "10:40 AM", ""], ["Payment PY-5590", "10:52 AM", "missing"]], "EOB searches", "Payment PY-", ["I could not find the EOB anywhere.", "Request it from the payer, or upload it if you have it.", "the EOB cannot be found"]),
+  OBA("claim-status-check", "Claim Status Check", "#12a594", "Checks where submitted claims stand and recommends the next step.", "Every morning, on claims with no answer.",
+    ["Sends a claim status inquiry (276).", "Reads the answer (277).", "Recommends one next step.", "Brings you anything that needs a decision."],
+    ["Claim status (276/277)", "Payer portals"], "Claim status · Availity", ["availity"],
+    ["a claim has no answer after 21 days", "the morning run starts"], "check the claim status and recommend the next step", ["the 277 response", "the payer portal"], ["add a claim note and ask you", "try again tomorrow"],
+    [["Claim CL-27710", "8:20 AM", ""], ["Claim CL-27744", "8:26 AM", ""], ["Claim CL-27790", "8:33 AM", "missing"]], "status checks", "Claim CL-", ["The payer did not answer the status inquiry.", "Call the payer, or let me try again tomorrow.", "the payer does not answer"]),
+  OBA("ar-prioritizing", "A/R Prioritizing", "#d6336c", "Orders your A/R so the oldest and most valuable claims come first.", "Every morning, before you start.",
+    ["Reads your open claims.", "Ranks them by age, amount and deadline.", "Puts today's list in order.", "Flags claims close to a deadline."],
+    ["Open claims", "Aging report", "Filing deadlines"], "A/R · Air data", [],
+    ["the morning run starts", "new claims arrive"], "rank the claim in today's list", ["the age and the amount", "the filing deadline"], ["flag it for you", "add a claim note and ask you"],
+    [["Claim CL-26601, 94 days", "7:45 AM", ""], ["Claim CL-26650, 61 days", "7:46 AM", ""], ["Claim CL-26702, no amount", "7:47 AM", "missing"]], "priorities", "Claim CL-", ["This claim has no billed amount.", "Fix the amount on the claim so I can rank it.", "a claim has no amount"], true),
+  OBA("payer-follow-up", "Payer Follow-up", "#6d4fe0", "Prepares payer calls and follow-up messages, and logs what was said.", "When a claim needs a call or a message.",
+    ["Prepares the call notes and the reference numbers.", "Drafts the follow-up message.", "Logs what the payer said from voicemail.", "Sets the next follow-up date."],
+    ["Voicemail", "Claim notes", "Payer contacts"], "Follow-ups · voicemail", ["vm"],
+    ["a claim needs a call", "a payer leaves a voicemail"], "prepare the follow-up", ["the claim notes and the payer contacts", "the last voicemail"], ["ask you to call", "add a claim note and ask you"],
+    [["Claim CL-28120, call payer", "1:05 PM", "send"], ["Claim CL-28133, voicemail", "1:12 PM", ""], ["Claim CL-28190, no contact", "1:20 PM", "missing"]], "follow-ups", "Claim CL-", ["There is no payer contact for this claim.", "Add the payer phone number or the portal message address.", "there is no payer contact"]),
+  OBA("eligibility-check", "Eligibility Check", "#2f9e44", "Checks coverage before each visit and flags what changed.", "The day before each visit.",
+    ["Checks coverage with the payer.", "Compares it with what is on file.", "Flags changes and new copays.", "Leaves updates for your approval."],
+    ["Payer portals", "Visit schedule", "Insurance on file"], "Upcoming visits · Availity", ["availity"],
+    ["a visit is booked", "the day before a visit"], "check coverage and compare it with the file", ["the payer portal", "the insurance card on file"], ["ask the patient for a new card", "add a note and ask you"],
+    [["Visit VS-4410, tomorrow 9:00", "4:02 PM", ""], ["Visit VS-4418, tomorrow 10:30", "4:05 PM", ""], ["Visit VS-4433, card expired", "4:09 PM", "missing"]], "coverage checks", "Visit VS-", ["The insurance card on file has expired.", "Ask the patient for a new card at check-in.", "the card on file has expired"]),
+  OBA("intake-updates", "Intake Updates", "#f08c00", "Updates insurance and contact details from intake forms and patient texts.", "When a form or a text comes in.",
+    ["Reads the intake form or the text.", "Finds what changed.", "Prepares the update to the record.", "Leaves the update for your approval."],
+    ["Intake forms", "Patient texting", "Records on file"], "Intake · patient texting", ["text"],
+    ["an intake form is signed", "a patient texts a new card"], "prepare the record update", ["the intake form", "the patient's text and the card photo"], ["text the patient a question", "add a note and ask you"],
+    [["Patient PT-8801, new address", "9:12 AM", ""], ["Patient PT-8815, new insurance", "9:20 AM", ""], ["Patient PT-8822, photo unreadable", "9:31 AM", "missing"]], "record updates", "Patient PT-", ["The card photo is too blurry to read.", "Ask the patient for a new photo.", "a card photo cannot be read"]),
+  OBA("prior-auth-drafting", "Prior Auth Drafting", "#6d4fe0", "Builds the prior authorization request and packet from the signed order.", "When an order is signed.",
+    ["Reads the signed order.", "Matches it to the payer's criteria.", "Builds the request and the packet.", "Leaves it for your approval before it is sent."],
+    ["Signed orders", "Visit notes", "Payer criteria"], "Prior auth · UnitedHealthcare portal", ["uhc"],
+    ["an order is signed", "a visit is booked"], "build the request and packet", ["the visit note and the signed order", "the order and the payer's criteria"], ["send a task to the ordering provider", "ask you in Needs review"],
+    [["Order OR-6610, knee MRI", "10:02 AM", "send"], ["Order OR-6624, sleep study", "10:15 AM", ""], ["Order OR-6631, unsigned", "10:26 AM", "missing"]], "prior auth drafts", "Order OR-", ["The order is not signed yet.", "Ask the ordering provider to sign it.", "the order is not signed"]),
+  OBA("prior-auth-watching", "Prior Auth Watching", "#0c8599", "Watches submitted authorizations and tells you when a payer answers.", "Every few hours, on submitted requests.",
+    ["Checks each submitted request.", "Reads approvals, denials and requests for more.", "Records the authorization number.", "Brings you anything that needs a decision."],
+    ["eviCore", "Medicare Advantage portal", "Voicemail"], "Submitted auths · eviCore", ["evicore", "ma"],
+    ["the afternoon check runs", "a payer leaves a voicemail"], "check the request and record the answer", ["the payer portal", "the payer's voicemail"], ["add a note and ask you", "check again tomorrow"],
+    [["Request RQ-7710", "2:04 PM", ""], ["Request RQ-7725", "2:11 PM", ""], ["Request RQ-7733, more info asked", "2:20 PM", "missing"]], "auth checks", "Request RQ-", ["The payer asked for more clinical notes.", "Add the notes, or send a task to the provider.", "the payer asks for more notes"]),
+  OBA("reporting", "Reporting", "#1132ee", "Builds the reports you make by hand today, straight from Air data.", "Every Monday morning, and when you ask.",
+    ["Reads the report you send today.", "Rebuilds it from Air data.", "Checks the numbers against last week.", "Leaves the report for your review."],
+    ["Air data", "Your current report"], "Weekly reports · Air data", ["upload"],
+    ["it is Monday morning", "you ask for a report"], "build the report", ["Air data", "Air data and the report you uploaded"], ["ask you which numbers to use", "add a note and ask you"],
+    [["Report RP-101, denials by reason", "7:30 AM", ""], ["Report RP-102, A/R aging", "7:32 AM", ""], ["Report RP-103, staff productivity", "7:35 AM", "missing"]], "reports", "Report RP-", ["One column in your report has no source in Air.", "Tell me where that number comes from.", "a column has no source"]),
+  OBA("team-workload", "Team Workload", "#12a594", "Shows who has too much work and suggests how to rebalance it.", "Every morning and after lunch.",
+    ["Counts open work by biller and agent.", "Finds who is over or under.", "Suggests how to move work.", "Moves it only after you approve."],
+    ["Air data", "Assignments"], "Workload · Air data", [],
+    ["the morning run starts", "someone has twice the average"], "suggest how to rebalance the work", ["open claims by biller", "open claims and deadlines"], ["ask you who should take it", "add a note and ask you"],
+    [["Biller BL-2, 31 open claims", "8:01 AM", ""], ["Biller BL-5, 4 open claims", "8:01 AM", ""], ["Biller BL-7, out today", "8:02 AM", "missing"]], "workload moves", "Biller BL-", ["I do not know who covers for this biller.", "Pick a backup for days they are out.", "no backup is set"], true),
+  OBA("denial-insight", "Denial Insight", "#d6336c", "Finds the denial reasons that cost the most and where they come from.", "Every week.",
+    ["Groups denials by reason and payer.", "Finds the reasons that cost the most.", "Traces them to a step or a team.", "Suggests one change to try."],
+    ["Air data", "Remittances"], "Denials · Air data", [],
+    ["the weekly review runs", "a denial reason doubles"], "find the costliest denial reasons", ["denials by reason", "denials by payer and location"], ["ask you what to look at", "add a note and ask you"],
+    [["Reason CO-16, up this week", "9:00 AM", ""], ["Payer group, timely filing", "9:01 AM", ""], ["Location LC-3, no data", "9:02 AM", "missing"]], "insights", "Insight IN-", ["One location has no denial data this week.", "Check that its remittances are coming in.", "a location has no data"]),
+  OBA("report-sharing", "Report Sharing", "#f08c00", "Sends the weekly report outside Air, only after you approve it.", "Every Monday, after the report is ready.",
+    ["Prepares the email with the report.", "Checks the recipients.", "Waits for your approval.", "Sends it and logs who got it."],
+    ["Report recipients", "The weekly report"], "Weekly report · email", ["recipients"],
+    ["the weekly report is ready", "you approve a report"], "prepare the report email", ["the weekly report", "the weekly report and last week's notes"], ["ask you who should get it", "add a note and ask you"],
+    [["Report RP-101, to the owners", "10:00 AM", "send"], ["Report RP-102, to the clinic leads", "10:01 AM", "send"], ["Report RP-103, no recipients", "10:02 AM", "missing"]], "report emails", "Report RP-", ["This report has no recipients.", "Add who should get it.", "a report has no recipients"]),
+].map((a) => [a.id, a]));
+const OB_BILLER_ALL = ["denial-sorting", "fix-drafting", "appeals-drafting", "claim-watch", "remittance-reading", "posting-drafting", "underpayment-check", "eob-finder", "claim-status-check", "ar-prioritizing", "payer-follow-up", "eligibility-check", "intake-updates", "prior-auth-drafting", "prior-auth-watching"];
+const OB_CLINIC_CONNS = { availity: ["Availity", "sign"], uhc: ["UnitedHealthcare Provider Portal", "sign"], evicore: ["eviCore", "sign"], ma: ["Medicare Advantage portal", "sign"], email: ["Clinic work email", "inbox"], fax: ["Fax", "inbox", "air"], vm: ["Voicemail", "inbox"], text: ["Patient texting", "inbox", "air"] };
+const OB_PERSONAS = {
+  biller: {
+    name: "Lena", role: "biller", line: "Your agents sort the day's claims, finish what they can, and bring you the rest. You direct the team and make every call.",
+    q: "You are a biller. What kind?", multi: false,
+    cards: [["denials", "Denials and appeals", "Sort, fix and appeal denied claims."], ["posting", "Payment posting", "Read remittances and post payments."], ["ar", "A/R and claim status", "Follow up on claims that are waiting."], ["elig", "Eligibility and prior auth", "Check coverage and prepare prior auths."], ["all", "I do it all", "A bit of everything, every day."]],
+    teams: { denials: ["denial-sorting", "fix-drafting", "appeals-drafting", "claim-watch"], posting: ["remittance-reading", "posting-drafting", "underpayment-check", "eob-finder"], ar: ["claim-status-check", "ar-prioritizing", "payer-follow-up", "claim-watch"], elig: ["eligibility-check", "intake-updates", "prior-auth-drafting", "prior-auth-watching"], all: ["denial-sorting", "posting-drafting", "claim-status-check", "prior-auth-drafting"] },
+    more: (pick) => (pick === "all" ? OB_BILLER_ALL : ["claim-watch", "ar-prioritizing", "underpayment-check"]),
+    conns: OB_CLINIC_CONNS,
+  },
+  manager: {
+    name: "Marco", role: "billing manager", line: "Your agents keep an eye on the work, the team and the reports, and bring you what needs a decision. You direct the team.",
+    q: "What do you want to keep an eye on?", multi: true,
+    cards: [["done", "Is the work getting done", "What is finished and what is stuck."], ["eff", "Is my team efficient", "Time saved and how fast work is reviewed."], ["dist", "Is work well distributed", "Who has too much and who has room."], ["reports", "Reports I build by hand", "The reports you rebuild every week."]],
+    reportsQ: "Which reports do you build by hand?", reports: ["Denials by reason", "A/R aging", "Collections by payer", "Staff productivity"],
+    team: ["reporting", "team-workload", "denial-insight", "report-sharing"], more: () => ["ar-prioritizing", "claim-watch"],
+    conns: { airdata: ["Air data", "data", "air", "Already in Air"], upload: ["Upload the report you send today", "data", "", "Upload", "the report you send today"], recipients: ["Report recipients", "data", "", "Add", "who gets the report"] },
+  },
+  frontdesk: {
+    name: "Priya", role: "front desk", line: "Your agents check coverage, keep intake up to date and prepare prior auths, and bring you what needs a decision. You direct the team.",
+    q: "What do you handle at the desk?", multi: true,
+    cards: [["checkin", "Check-in and insurance", "Coverage checks before each visit."], ["sched", "Scheduling", "Visits and open slots."], ["pa", "Prior auth and referrals", "Requests, packets and payer answers."], ["updates", "Patient updates", "Contact and insurance changes."]],
+    team: ["eligibility-check", "intake-updates", "prior-auth-drafting", "prior-auth-watching"], more: () => ["claim-status-check", "payer-follow-up"],
+    conns: OB_CLINIC_CONNS,
+  },
+};
+const OB_TAG = { conn: "Connect a sign-in", data: "Add a source", level: "Pick a level", ready: "Ready", on: "On" };
+const obMissing = (P, st, id) => (OB_AGENTS[id].needs || []).filter((c) => !st.demo && st.conns[c] === "none" && P.conns[c]);
+const obTag = (P, st, id, s) => (s === "conn" && obMissing(P, st, id).every((c) => P.conns[c][1] === "data") ? OB_TAG.data : OB_TAG[s]);
+const obFresh = (role) => ({ status: "new", stage: "L", q1: false, q2: false, pick: OB_PERSONAS[role].multi ? [] : null, reports: [], team: {}, added: [], sel: null, demo: false, defaults: true, conns: Object.fromEntries(Object.entries(OB_PERSONAS[role].conns).map(([k, c]) => [k, c[2] === "air" ? "air" : "none"])), d: null });
+const obAg = (st, id) => ({ in: true, on: false, level: "approve", levelSet: OB_AGENTS[id].preset, ch: {}, note: "", ask: { send: true, post: true, writeoff: true }, run: 0, notify: { when: "ready", app: true, slack: false }, auto: { on: false, scope: 0 }, ...(st.team[id] || {}) });
+const obBase = (P, st) => (P.teams ? P.teams[st.pick] || [] : P.team);
+const obTeamIds = (P, st) => [...new Set([...obBase(P, st).filter((id) => obAg(st, id).in !== false), ...st.added.filter((id) => obAg(st, id).in !== false)])];
+const obMoreIds = (P, st) => { const team = obTeamIds(P, st); return [...new Set([...obBase(P, st), ...P.more(st.pick), ...st.added])].filter((id) => !team.includes(id)).slice(0, 6); };
+const obConnOk = (st, id) => (OB_AGENTS[id].needs || []).every((c) => st.demo || st.conns[c] !== "none");
+const obStatus = (st, id) => { const t = obAg(st, id); return t.on ? "on" : !obConnOk(st, id) ? "conn" : !t.levelSet ? "level" : "ready"; };
+const obOpt = (a, t, k) => a[k][t.ch[k] || 0];
+const obName = (st, id) => ((st.team[id] || {}).name || "").trim() || OB_AGENTS[id].name; /* the name you gave it, or its own */
+const obColor = (st, id) => (st.team[id] || {}).color || OB_AGENTS[id].color;
+function obPreview(st, id, role) {
+  const a = OB_AGENTS[id], t = obAg(st, id), strict = role === "manager" && st.defaults;
+  return a.ex.map(([label, time, flag], i) => {
+    let txt;
+    if (flag === "missing") txt = "Something is missing, so I would " + obOpt(a, t, "miss") + ".";
+    else if (t.level === "assist") txt = "I would " + a.act + " using " + obOpt(a, t, "src") + " and explain it. You do the step.";
+    else if (t.level === "approve") txt = "I would " + a.act + " using " + obOpt(a, t, "src") + ". It waits for your approval.";
+    else if (flag && (t.ask[flag] || strict)) txt = "I would " + a.act + ", then ask you first because it " + OB_ASK.find((x) => x[0] === flag)[2] + ".";
+    else txt = "I would " + a.act + " using " + obOpt(a, t, "src") + " and finish it on my own.";
+    if (t.note.trim() && i === 0) txt += " I would also follow your note.";
+    return { label, time, txt };
+  });
+}
+/* The onboarding pages use the app's own components: tiles, cards, grouped rows with pills, the segmented control, the switch, suggestion banners and the button variants */
+const OB_TONE = { conn: "amber", data: "amber", level: "amber", ready: "green", on: "blue" };
+/* the onboarding, kept as the first thread: what you were asked, what you answered, and what each agent will do */
+function obThread(P, st) {
+  const labelOf = (k) => (P.cards.find((c) => c[0] === k) || [k, k])[1];
+  const ids = obTeamIds(P, st);
+  const msgs = [
+    { from: "agent", text: "Hello, " + P.name + ". " + P.line },
+    { from: "agent", text: P.q },
+    { from: "you", text: P.multi ? (st.pick || []).map(labelOf).join(", ") : labelOf(st.pick) },
+  ];
+  if (P.reports && (st.pick || []).includes("reports") && (st.reports || []).length) msgs.push({ from: "agent", text: P.reportsQ }, { from: "you", text: st.reports.join(", ") });
+  msgs.push({ from: "agent", card: { title: "Your team is set up. Here is what each agent will do.", rows: ids.map((id) => { const L = OB_LEVELS.find((l) => l.k === obAg(st, id).level); return [obName(st, id), "Level " + L.n + ", " + L.l + ". " + OB_AGENTS[id].job]; }), text: "Nothing is sent, posted or changed without your approval. You can change any of this in an agent's settings." } });
+  return { id: "ob-setup", name: "Set up your team", msgs };
+}
+/* Permissions: each step that needs your approval, with a switch */
+function PermList({ items, value, onToggle }) {
+  return (
+    <div className="pm-l">
+      {items.map(([k, l]) => (
+        <div key={k} className="pm-r">
+          <span className="pm-t">{l}</span>
+          <span className={"pm-s" + (value[k] ? " on" : "")}>{value[k] ? "Needs my approval" : "Runs on its own"}</span>
+          {obSw(!!value[k], l + ": needs my approval", () => onToggle(k))}
+        </div>
+      ))}
+    </div>
+  );
+}
+const OB_PERM_ITEMS = [["send", "Send something outside Air"], ["post", "Post a payment"], ["writeoff", "Write off a balance"]];
+const OB_RUN = (a) => [a.when, "Weekdays at 7:00 AM", "Every 2 hours during work hours", "Only when I start it"];
+const OB_LV_SUB = { assist: "I prepare the work, you do the step.", approve: "I do the step once you approve.", auto: "I act on my own when every condition is met." };
+/* Personalization: the agent's name and the color of its emblem */
+const PERSONAL_COLORS = [["#1132ee", "Blue"], ["#6d4fe0", "Violet"], ["#d6336c", "Pink"], ["#e8590c", "Orange"], ["#f08c00", "Amber"], ["#2f9e44", "Green"], ["#12a594", "Teal"], ["#0c8599", "Cyan"]];
+function PersonalCard({ name, placeholder, onName, color, onColor, job }) {
+  const ref = useRef(null), idx = Math.max(0, PERSONAL_COLORS.findIndex(([c]) => c === color));
+  const move = (n) => { const c = PERSONAL_COLORS[(n + PERSONAL_COLORS.length) % PERSONAL_COLORS.length][0]; onColor(c); setTimeout(() => { const b = ref.current && ref.current.querySelector('[aria-checked="true"]'); if (b) b.focus(); }, 0); };
+  return (
+    <div className="pz">
+      <span className="pz-prev" aria-hidden="true" style={{ "--c": color }}><AgentMark color={color} size={40} /></span>
+      <div className="pz-f">
+        <label className="pz-name"><span>Name</span><input value={name} placeholder={placeholder} maxLength={40} onChange={(e) => onName(e.target.value)} /></label>
+        <div className="pz-col"><span id="pz-cl">Emblem color</span>
+          <div className="pz-sw" role="radiogroup" aria-labelledby="pz-cl" ref={ref} onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); move(idx + 1); } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); move(idx - 1); } }}>
+            {PERSONAL_COLORS.map(([c, l], i) => <button key={c} role="radio" aria-checked={c === color} aria-label={l} title={l} tabIndex={c === color ? 0 : -1} className={"pz-c" + (c === color ? " on" : "")} style={{ "--c": c }} onClick={() => move(i)}><i />{c === color && <Check size={12} />}</button>)}
+          </div>
+        </div>
+        {job && <p className="pz-job">{job}</p>}
+      </div>
+    </div>
+  );
+}
+function LevelCard({ level, onLevel, ask, askList, onAsk, extraYou, color }) {
+  const idx = OB_LEVELS.findIndex((l) => l.k === level), ref = useRef(null), lv = OB_LEVELS[idx];
+  const move = (n) => { const k = OB_LEVELS[Math.max(0, Math.min(2, n))].k; onLevel(k); setTimeout(() => { const b = ref.current && ref.current.querySelector('[aria-checked="true"]'); if (b) b.focus(); }, 0); };
+  return (
+    <>
+      <div className="lv-pick" role="radiogroup" aria-label="How much should I do on my own?" ref={ref} onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); move(idx + 1); } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); move(idx - 1); } }}>
+        {OB_LEVELS.map((l, i) => (
+          <button key={l.k} role="radio" aria-checked={level === l.k} tabIndex={level === l.k ? 0 : -1} className={"lv-opt" + (level === l.k ? " on" : "")} onClick={() => move(i)}>
+            <span className="lv-top"><span className="lv-n">Level {l.n}</span><span className="lv-rd" aria-hidden="true">{level === l.k && <i />}</span></span>
+            <b>{l.l}</b>
+            <span className="lv-s">{OB_LV_SUB[l.k]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="rsp" aria-live="polite">
+        <div className="rsp-row"><span className="rsp-who" aria-hidden="true">{color ? <AgentMark color={color} size={18} /> : <AgentEmblem size={16} animate={false} />}</span><span className="rsp-t"><b>I do</b><span>{lv.i.join(" ")}</span></span></div>
+        <div className="rsp-row"><span className="rsp-who you" aria-hidden="true">LR</span><span className="rsp-t"><b>You do</b><span>{lv.y.join(" ")}{extraYou ? " " + extraYou : ""}</span></span></div>
+      </div>
+      {askList && askList.length > 0 && <div className="ask-b">
+        <span className="ask-t"><b>Always ask me first</b><span>I stop and ask before these at every level, even on Autopilot.</span></span>
+        <div className="ask-chips" role="group" aria-label="Always ask me first">
+          {askList.map(([k, l]) => <button key={k} className={"ask-c" + (ask[k] ? " on" : "")} aria-pressed={!!ask[k]} onClick={() => onAsk(k)}>{ask[k] ? <Check size={14} /> : <Plus size={14} />}{l}</button>)}
+        </div>
+      </div>}
+    </>
+  );
+}
+function ObSeg({ value, onChange, labelId }) {
+  const idx = OB_LEVELS.findIndex((l) => l.k === value), ref = useRef(null);
+  const move = (n) => { const k = OB_LEVELS[Math.max(0, Math.min(2, n))].k; onChange(k); setTimeout(() => { const b = ref.current && ref.current.querySelector('[aria-checked="true"]'); if (b) b.focus(); }, 0); };
+  return (
+    <div className="seg onb-seg" role="radiogroup" aria-labelledby={labelId} ref={ref} onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); move(idx + 1); } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); move(idx - 1); } }}>
+      {OB_LEVELS.map((l, i) => <button key={l.k} role="radio" aria-checked={value === l.k} tabIndex={value === l.k ? 0 : -1} className={value === l.k ? "on" : ""} onClick={() => move(i)}>{l.l}</button>)}
+    </div>
+  );
+}
+const obSw = (on, label, onChange) => <button className={"sw" + (on ? " on" : "")} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}><span /></button>;
+/* Landing: "This is Athelas Agents", after the Design System 3.0 landing frame */
+const OB_SPARKS = [[8, 72, 0], [16, 34, 3.2], [24, 86, 1.4], [31, 18, 5.1], [38, 64, 2.2], [46, 90, 6.3], [57, 26, 0.8], [63, 78, 4.4], [71, 44, 2.9], [78, 12, 6.8], [84, 68, 1.9], [91, 38, 5.6], [12, 52, 7.4], [52, 60, 3.8]];
+function ObLanding({ go, onSkip, h1 }) {
+  return (
+    <div className="onl" role="region" aria-label="Athelas Agents">
+      <div className="onl-bg" aria-hidden="true">
+        <i className="onl-blob b1" /><i className="onl-blob b2" /><i className="onl-blob b3" /><i className="onl-blob b4" />
+        <span className="onl-grid" /><span className="onl-noise" />
+        {OB_SPARKS.map(([x, y, d], i) => <i key={i} className="onl-spark" style={{ left: x + "%", top: y + "%", animationDelay: -d + "s" }} />)}
+      </div>
+      <div className="onl-c">
+        <div className="onl-em" aria-hidden="true">
+          <span className="onl-glow" />
+          <span className="onl-ring r1"><i /></span>
+          <span className="onl-ring r2"><i /></span>
+          <span className="onl-mark"><AgentEmblem size={196} /></span>
+        </div>
+        <h1 ref={h1} tabIndex={-1} className="onl-h">{["This", "is", "Athelas", "Agents"].map((w, i) => <React.Fragment key={w}><span style={{ "--d": i }}>{w}</span>{i < 3 ? " " : ""}</React.Fragment>)}</h1>
+        <div className="onl-acts">
+          <button className="onl-cta" onClick={() => go("A")}><span className="onl-cta-ic" aria-hidden="true"><AgentEmblem size={20} animate={false} /></span>Set your team up</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+/* A: hello and about you, asked as a thread: the team asks, you answer, it replies */
+const obReduce = () => typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function ObHello({ P, st, set, setAg, go, onSkip, h1, say }) {
+  const [openT, setOpenT] = useState(null), [adding, setAdding] = useState(false); /* the team tiles in the reply */
+  const labelOf = (k) => (P.cards.find((c) => c[0] === k) || [k, k])[1];
+  const q2Need = !!P.reports && st.q1 && (st.pick || []).includes("reports");
+  const team = obBase(P, st).map((id) => OB_AGENTS[id].name);
+  /* the thread, in order; it grows as you answer */
+  const items = [{ k: "hi", who: "agent" }, { k: "q1", who: "agent" }];
+  if (st.q1) items.push({ k: "a1", who: "you" });
+  if (q2Need) items.push({ k: "q2", who: "agent" });
+  if (q2Need && st.q2) items.push({ k: "a2", who: "you" });
+  if (st.q1 && (!q2Need || st.q2)) items.push({ k: "done", who: "agent" });
+  const [shown, setShown] = useState(() => (st.q1 ? items.length : 1)); /* coming back shows the whole thread at once */
+  const [typing, setTyping] = useState(false);
+  const [draft, setDraft] = useState(() => (P.multi ? [...(st.pick || [])] : []));
+  const [rdraft, setRdraft] = useState(() => [...(st.reports || [])]);
+  const endRef = useRef(null), askRef = useRef(null), acted = useRef(false);
+  useEffect(() => {
+    if (shown > items.length) { setShown(items.length); return; }
+    if (shown >= items.length) return;
+    const next = items[shown];
+    if (next.who === "you") { setShown(shown + 1); return; }
+    setTyping(true);
+    const tm = setTimeout(() => { setTyping(false); setShown((n) => n + 1); }, obReduce() ? 150 : next.k === "q1" ? 1000 : 850);
+    return () => clearTimeout(tm);
+  }, [shown, items.length]);
+  const visible = items.slice(0, shown), last = visible[visible.length - 1];
+  useEffect(() => {
+    if (endRef.current) endRef.current.scrollIntoView({ block: "nearest", behavior: obReduce() ? "auto" : "smooth" });
+    if (!last) return;
+    if (last.k === "q1" && !st.q1) say(P.q + (P.multi ? " Pick all that apply." : ""));
+    if (last.k === "q2" && !st.q2) say(P.reportsQ);
+    if (last.k === "done") say("Your team is ready to meet. " + team.length + " agents.");
+    if (acted.current && askRef.current) { const b = askRef.current.querySelector("button"); if (b) b.focus(); }
+  }, [shown, typing]);
+  const answer1 = (pick) => { acted.current = true; set((s) => ({ ...s, pick, q1: true, q2: false })); };
+  const answer2 = () => { acted.current = true; set((s) => ({ ...s, reports: rdraft, q2: true })); };
+  const change1 = () => { acted.current = true; setDraft(P.multi ? [...(st.pick || [])] : []); setShown(2); set((s) => ({ ...s, q1: false, q2: false })); };
+  const change2 = () => { acted.current = true; setRdraft([...(st.reports || [])]); set((s) => ({ ...s, q2: false })); };
+  const tile = (k, l, sub, on, onClick, i) => (
+    <button key={k} className={"pa-tile onb-tile" + (on ? " on" : "")} aria-pressed={on} onClick={onClick} style={{ "--i": i }}>
+      <span className="onb-tile-h"><span className="onb-tile-l">{l}</span><span className={"onb-ck" + (on ? " on" : "")} aria-hidden="true">{on && <Check size={12} />}</span></span>
+      {sub && <span className="pa-ts">{sub}</span>}
+    </button>
+  );
+  const av = <span className="cmsg-av onb-av" aria-hidden="true"><AgentEmblem size={18} animate={false} /></span>;
+  const msg = (it) => {
+    if (it.k === "hi") return <div key="hi" className="cmsg agent onb-m">{av}<p>Hello, {P.name}. {P.line}</p></div>;
+    if (it.k === "q1") return (
+      <div key="q1" className="onb-q-wrap">
+        <div className="cmsg agent onb-m">{av}<p>{P.q}{P.multi && !st.q1 ? " Pick all that apply." : ""}</p></div>
+        {!st.q1 && (
+          <div className="onb-ask-t" ref={askRef} role="group" aria-label={P.q}>
+            <div className="onb-tiles">{P.cards.map(([k, l, sub], i) => tile(k, l, sub, P.multi ? draft.includes(k) : st.pick === k, () => (P.multi ? setDraft((d) => (d.includes(k) ? d.filter((x) => x !== k) : [...d, k])) : answer1(k)), i))}</div>
+            {P.multi && <div className="onb-send"><button className="btn primary" disabled={!draft.length} onClick={() => answer1(draft)}>Send</button><span>{draft.length ? draft.length + " selected" : "Pick at least one"}</span></div>}
+          </div>
+        )}
+      </div>
+    );
+    if (it.k === "a1") return <div key="a1" className="cmsg you onb-m"><p>{P.multi ? (st.pick || []).map(labelOf).join(", ") : labelOf(st.pick)}</p><button className="btn-ter onb-chg" onClick={change1} aria-label="Change my answer">Change</button></div>;
+    if (it.k === "q2") return (
+      <div key="q2" className="onb-q-wrap">
+        <div className="cmsg agent onb-m">{av}<p>{P.reportsQ}{!st.q2 ? " Pick all that apply." : ""}</p></div>
+        {!st.q2 && (
+          <div className="onb-ask-t" ref={askRef} role="group" aria-label={P.reportsQ}>
+            <div className="onb-tiles four">{P.reports.map((r, i) => tile(r, r, null, rdraft.includes(r), () => setRdraft((d) => (d.includes(r) ? d.filter((x) => x !== r) : [...d, r])), i))}</div>
+            <div className="onb-send"><button className="btn primary" disabled={!rdraft.length} onClick={answer2}>Send</button><span>{rdraft.length ? rdraft.length + " selected" : "Pick at least one"}</span></div>
+          </div>
+        )}
+      </div>
+    );
+    if (it.k === "a2") return <div key="a2" className="cmsg you onb-m"><p>{(st.reports || []).join(", ")}</p><button className="btn-ter onb-chg" onClick={change2} aria-label="Change my answer about reports">Change</button></div>;
+    return (
+      <div key="done" className="cmsg agent onb-m">{av}
+        <div className="cmsg-card onb-done">
+          {(() => {
+            const cards = [...new Set([...obBase(P, st), ...st.added])], inTeam = obTeamIds(P, st), more = obMoreIds(P, st).filter((id) => !cards.includes(id));
+            const add = (id) => set((s) => ({ ...s, added: s.added.includes(id) ? s.added : [...s.added, id], team: { ...s.team, [id]: { ...obAg(s, id), in: true } } }));
+            return (
+              <>
+                <div className="tm-h">
+                  <p className="cmsg-t">Got it. Here is a team for the way you work.</p>
+                  <span className="tm-sub">Keep the ones you want. You can change this later.</span>
+                </div>
+                <ul className="tm-l" aria-label="Your team">
+                  {cards.map((id, i) => { const a = OB_AGENTS[id], inn = inTeam.includes(id), isOpen = openT === id; return (
+                    <li key={id} className={"tm-r" + (inn ? "" : " excl") + (isOpen ? " open" : "")} style={{ "--i": i }}>
+                      <div className="tm-row">
+                        <span className="tm-em" aria-hidden="true"><AgentMark color={a.color} size={22} /></span>
+                        <span className="tm-x"><b>{a.name}</b><span className="tm-job">{a.job}</span><span className="tm-run"><Clock size={12} aria-hidden="true" />{a.when.replace(/\.$/, "")}</span></span>
+                        <button className="btn-ter tm-how" aria-expanded={isOpen} aria-controls={"tm-d-" + id} onClick={() => setOpenT(isOpen ? null : id)}>{isOpen ? "Hide" : "How it works"}<ChevronDown size={14} className={isOpen ? "up" : ""} /></button>
+                        <span className="tm-sw">{obSw(inn, (inn ? "Remove " : "Include ") + a.name, () => setAg(id, { in: !inn }))}</span>
+                      </div>
+                      {isOpen && (
+                        <div className="tm-d" id={"tm-d-" + id}>
+                          <div><span className="tm-dl">What I do</span><ol>{a.steps.map((x) => <li key={x}>{x}</li>)}</ol></div>
+                          <div><span className="tm-dl">What I use</span><span>{a.sources.join(", ")}</span></div>
+                          <div><span className="tm-dl">Never touches</span><span>{OB_NEVER}</span></div>
+                        </div>
+                      )}
+                    </li>
+                  ); })}
+                  {more.length > 0 && (
+                    <li className={"tm-r tm-addr" + (adding ? " open" : "")}>
+                      <button className="tm-addh" aria-expanded={adding} onClick={() => setAdding(!adding)}><span className="tm-em add" aria-hidden="true"><Plus size={14} /></span>Add another agent<ChevronDown size={14} className={adding ? "up" : ""} aria-hidden="true" /></button>
+                      {adding && <ul className="tm-more">{more.map((id) => { const a = OB_AGENTS[id]; return <li key={id}><span className="tm-em" aria-hidden="true"><AgentMark color={a.color} size={20} /></span><span className="tm-x"><b>{a.name}</b><span className="tm-job">{a.job}</span></span><button className="btn" onClick={() => add(id)}><Plus size={14} />Add</button></li>; })}</ul>}
+                    </li>
+                  )}
+                </ul>
+                <p className="tm-f"><b>{inTeam.length} of {cards.length}</b> agents included. Nothing is sent, posted or changed without your approval.</p>
+              </>
+            );
+          })()}
+          <div className="cmsg-acts" ref={acted.current ? askRef : null}><button className="btn primary" disabled={!obTeamIds(P, st).length} onClick={() => set((s) => { const ids = obTeamIds(P, s); return { ...s, stage: "C", sel: ids[0] || null }; })}>Set up my team</button><button className="btn-ter" onClick={onSkip}>Set up later</button></div>
+        </div>
+      </div>
+    );
+  };
+  return (
+    <div className="hub onb">
+      <div className="onb-hd">
+        <span className="onb-team" aria-hidden="true"><AgentEmblem size={36} animate={false} /></span>
+        <h1 ref={h1} tabIndex={-1}>Set up your agents</h1>
+      </div>
+      <div className="onb-thread" aria-live="off">
+        {visible.map(msg)}
+        {typing && <div className="cmsg agent onb-m" aria-hidden="true">{av}<p className="onb-dots"><i /><i /><i /></p></div>}
+        <div ref={endRef} />
+      </div>
+      {!(last && last.k === "done") && <div className="onb-foot"><button className="btn-ter" onClick={onSkip}>Set up later</button></div>}
+    </div>
+  );
+}
+/* B: meet your team */
+function ObMeet({ P, st, set, setAg, go, h1 }) {
+  const cards = [...new Set([...obBase(P, st), ...st.added])], team = obTeamIds(P, st), more = obMoreIds(P, st).filter((id) => !cards.includes(id));
+  const [open, setOpen] = useState(null), [adding, setAdding] = useState(false);
+  const add = (id) => set((s) => ({ ...s, added: s.added.includes(id) ? s.added : [...s.added, id], team: { ...s.team, [id]: { ...obAg(s, id), in: true } } }));
+  return (
+    <div className="hub onb">
+      <div className="onb-hd">
+        <span className="onb-team" aria-hidden="true"><AgentEmblem size={36} animate={false} /></span>
+        <h1 ref={h1} tabIndex={-1}>Meet your team</h1>
+        <p>These agents fit the way you work. Open one to see how it works, and keep the ones you want. You can change this later.</p>
+      </div>
+      <div className="onb-grid">
+        {cards.map((id) => {
+          const a = OB_AGENTS[id], inn = team.includes(id), isOpen = open === id;
+          return (
+            <article key={id} className={"fc fc2 onb-card" + (inn ? "" : " excl")} aria-label={a.name}>
+              <div className="onb-card-h"><AgentMark color={a.color} size={32} /><span className="onb-card-t"><b>{a.name}</b><span>{a.job}</span></span></div>
+              <dl className="onb-dl"><div><dt>When it runs</dt><dd>{a.when}</dd></div><div><dt>Never touches</dt><dd>{OB_NEVER}</dd></div></dl>
+              {isOpen && (
+                <div className="onb-more" id={"onbm-" + id}>
+                  <h3>What I do</h3><ol>{a.steps.map((x) => <li key={x}>{x}</li>)}</ol>
+                  <h3>What I use</h3><p>{a.sources.join(", ")}</p>
+                  <h3>When I can't finish</h3><p>{OB_STUCK}</p>
+                </div>
+              )}
+              <div className="onb-card-f">
+                <button className="btn-ter" aria-expanded={isOpen} aria-controls={"onbm-" + id} onClick={() => setOpen(isOpen ? null : id)}>{isOpen ? "Show less" : "How it works"}</button>
+                <button className={"btn" + (inn ? "" : " neutral")} aria-pressed={inn} aria-label={(inn ? "Remove " : "Include ") + a.name} onClick={() => setAg(id, { in: !inn })}>{inn ? <><Check size={16} />Included</> : <><Plus size={16} />Include</>}</button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <div className={"onb-ghost" + (adding ? " open" : "")}>
+        <button className="onb-ghost-h" aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={16} />Add another agent</button>
+        {adding && (
+          <ul className="onb-addl">
+            {more.length ? more.map((id) => { const a = OB_AGENTS[id]; return <li key={id}><AgentMark color={a.color} size={24} /><span className="onb-al-t"><b>{a.name}</b><span>{a.job}</span></span><button className="btn" onClick={() => add(id)}>Add</button></li>; }) : <li className="onb-none">Every agent for this role is already on your team.</li>}
+          </ul>
+        )}
+      </div>
+      <div className="onb-foot">
+        <button className="btn primary" onClick={() => set((s) => { const ids = obTeamIds(P, s); return { ...s, stage: "C", sel: ids.find((id) => ["conn", "level"].includes(obStatus(s, id))) || ids[0] || null }; })}>Set up my team</button>
+        <button className="btn-ter" onClick={() => go("A")}><ArrowLeft size={16} />Back</button>
+      </div>
+    </div>
+  );
+}
+/* the left pane of C and D: a summary row, then groups with a pill and a count */
+function ObGroup({ tone, label, n, children }) {
+  return <div className="onb-g"><div className="onb-gh"><span className={"pl-pill " + tone}><i />{label}</span><span className="pl-count"><b>{n}</b></span></div>{children}</div>;
+}
+function ObRow({ on, color, title, tag, tone, line, meta, onClick }) {
+  return (
+    <button className={"onb-row" + (on ? " on" : "")} aria-current={on ? "true" : undefined} onClick={onClick}>
+      <AgentMark color={color} size={24} />
+      <span className="onb-row-b">
+        <span className="onb-row-t"><b>{title}</b>{tag && <span className={"pl-pill " + tone}>{tag}</span>}</span>
+        <span className="onb-row-j">{line}</span>
+        {meta && <span className="onb-row-s">{meta}</span>}
+      </span>
+    </button>
+  );
+}
+/* C: set up your team. A plain list of the agents to configure, and one agent at a time in a single column */
+function ObSetup({ P, role, st, set, setAg, go, h1, say, onFinish }) {
+  const ids = obTeamIds(P, st), more = obMoreIds(P, st);
+  const sel = ids.includes(st.sel) ? st.sel : ids[0];
+  const a = sel ? OB_AGENTS[sel] : null, t = sel ? obAg(st, sel) : null;
+  const lv = t ? OB_LEVELS.find((l) => l.k === t.level) : null, prev = sel ? obPreview(st, sel, role) : [];
+  const save = () => { set((x) => { const team = { ...x.team }; ids.forEach((id) => { team[id] = { ...obAg(x, id), on: true, levelSet: true }; }); return { ...x, team }; }); onFinish(); }; /* the agents on your team start when you save, and you land on Home */
+  const [allPrev, setAllPrev] = useState(false), [adding, setAdding] = useState(false);
+  const paneRef = useRef(null);
+  const pick = (id) => { set((x) => ({ ...x, sel: id })); if (paneRef.current) paneRef.current.scrollTop = 0; };
+  const useDemo = () => { set((x) => ({ ...x, demo: true })); say("Demo data is on for the whole team."); };
+  const connect = (k) => { set((x) => ({ ...x, conns: { ...x.conns, [k]: "connected" } })); say(P.conns[k][0] + " is connected for the whole team."); };
+  const addAgent = (id) => { set((x) => ({ ...x, added: x.added.includes(id) ? x.added : [...x.added, id], team: { ...x.team, [id]: { ...obAg(x, id), in: true } }, sel: id })); setAdding(false); };
+  const connLabel = (k) => (st.conns[k] === "air" ? "Already in Air" : st.conns[k] === "connected" ? "Connected" : st.demo ? "Demo data" : null);
+  const brief = a ? ["When ", { k: "trig" }, ", I will " + a.act + ". I'll use ", { k: "src" }, ". If something is missing, I'll ", { k: "miss" }, ". If I can't finish, I'll tell you why and what you need to do."] : [];
+  const signs = a ? (a.needs || []).filter((k) => P.conns[k] && P.conns[k][1] === "sign") : [], inboxes = Object.keys(P.conns).filter((k) => P.conns[k][1] === "inbox"), data = Object.keys(P.conns).filter((k) => P.conns[k][1] === "data");
+  const connRow = (k) => { const c = P.conns[k], lab = connLabel(k); return (
+    <div key={k} className="onb-conn">
+      <span className="onb-ci" aria-hidden="true">{c[1] === "inbox" ? <MessageSquare size={16} /> : c[1] === "data" ? <FileText size={16} /> : <Lock size={16} />}</span>
+      <span className="onb-cn"><b>{c[0]}</b><span>{c[1] === "sign" ? "Sign-in" : c[1] === "inbox" ? "Inbox" : "Data"} · shared with the team</span></span>
+      {lab ? <span className="ext-st"><i />{lab}</span> : <button className="btn" onClick={() => connect(k)}>{c[3] || "Connect"}</button>}
+    </div>
+  ); };
+  const card = (icon, title, sub, body, id) => (
+    <section className="onb-sc" aria-labelledby={id}>
+      <div className="onb-sc-h"><span className="onb-sc-ic" aria-hidden="true">{icon}</span><span className="onb-sc-t"><h3 id={id}>{title}</h3>{sub && <span>{sub}</span>}</span></div>
+      <div className="onb-sc-b">{body}</div>
+    </section>
+  );
+  return (
+    <div className="onb-c2">
+      <div className="onb-top">
+        <span className="onb-top-em" aria-hidden="true"><AgentEmblem size={20} animate={false} /></span>
+        <h1 ref={h1} tabIndex={-1}>Set up your team</h1>
+        <span className="grow" />
+        <button className="btn primary" disabled={!ids.length} onClick={save}>Save and see my team work</button>
+      </div>
+      <div className="onb-split">
+        <aside className="onb-list" aria-label="Agents to set up">
+          <h2 className="onb-list-h">Your team</h2>
+          <ul>
+            {ids.map((id) => { const ra = OB_AGENTS[id]; return (
+              <li key={id}><button className={"onb-li" + (id === sel ? " on" : "")} aria-current={id === sel ? "true" : undefined} onClick={() => pick(id)}>
+                <AgentMark color={obColor(st, id)} size={24} /><span className="onb-li-t"><b>{obName(st, id)}</b><span>{ra.job}</span></span>
+              </button></li>
+            ); })}
+          </ul>
+          {ids.length === 0 && <p className="onb-empty">No agents on your team yet.</p>}
+          {more.length > 0 && (
+            <div className="onb-more2">
+              <button className="btn-ter" aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={14} />Add another agent</button>
+              {adding && <ul>{more.map((id) => { const ra = OB_AGENTS[id]; return <li key={id} className="onb-addrow"><AgentMark color={ra.color} size={20} /><span className="onb-li-t"><b>{ra.name}</b><span>{ra.job}</span></span><button className="btn" aria-label={"Add " + ra.name} onClick={() => addAgent(id)}>Add</button></li>; })}</ul>}
+            </div>
+          )}
+          {role === "manager" && (
+            <div className="onb-teamdef">
+              <span><b>Team default</b><span>Require approval for anything that sends, posts or changes data.</span></span>
+              {obSw(st.defaults, "Require approval for anything that sends, posts or changes data", (v) => { set((x) => ({ ...x, defaults: v })); say(v ? "Approval is required for anything that sends, posts or changes data." : "Team default off."); })}
+            </div>
+          )}
+        </aside>
+        <section className="onb-pane" aria-label={a ? a.name : "No agent selected"}>
+          {!a ? <div className="empty"><b>Pick an agent on the left.</b><span>Or add one to your team.</span></div> : (
+            <>
+              <div className="onb-ph">
+                <span className="onb-ph-em"><AgentMark color={obColor(st, sel)} size={28} /></span>
+                <span className="onb-ph-t"><b>{obName(st, sel)}</b><span>{a.job}</span></span>
+                <span className="grow" />
+                <button className="btn-ter" onClick={() => setAg(sel, { in: false, on: false })}>Remove</button>
+              </div>
+              <div className="onb-pb" ref={paneRef}>
+                <div className="onb-pin">
+                  {card(<Pencil size={18} />, "Personalization", "Give your agent a name and a color, so you can spot its work.", (
+                    <PersonalCard name={(t.name || "")} placeholder={a.name} onName={(v) => setAg(sel, { name: v })} color={obColor(st, sel)} onColor={(col) => { setAg(sel, { color: col }); say(obName(st, sel) + ": emblem color changed."); }} />
+                  ), "onb-h-me")}
+                  {card(<ClipboardCheck size={18} />, "How I will work", null, (
+                    <>
+                      <p className="onb-brief">
+                        {brief.map((seg, i) => (typeof seg === "string" ? <React.Fragment key={i}>{seg}</React.Fragment> : (
+                          <select key={i} className="onb-pick" aria-label={seg.k === "trig" ? "When I start" : seg.k === "src" ? "What I use" : "What I do if something is missing"} value={t.ch[seg.k] || 0} onChange={(e) => { setAg(sel, (x) => ({ ch: { ...x.ch, [seg.k]: +e.target.value } })); say("Preview updated."); }}>
+                            {a[seg.k].map((o, j) => <option key={o} value={j}>{o}</option>)}
+                          </select>
+                        )))}
+                        {" "}{t.level === "auto" ? "I act on my own only when every condition you set is met, and I still ask you first for anything you marked." : "I'll never send, post or change a record without your approval."}
+                      </p>
+                      <label className="onb-field"><span>Anything else I should know?</span><textarea className="ag-ta" rows={3} value={t.note} onChange={(e) => setAg(sel, { note: e.target.value })} placeholder="For example: skip claims for the sleep lab until next week." /></label>
+                    </>
+                  ), "onb-h-how")}
+                  {card(<Gauge size={18} />, "What happens next", "How much should I do on my own?", (
+                    <>
+                      <LevelCard color={obColor(st, sel)} level={t.level} onLevel={(k) => { setAg(sel, { level: k, levelSet: true }); const L = OB_LEVELS.find((x) => x.k === k); say(a.name + ": Level " + L.n + ", " + L.l + ". The lists and the preview are updated."); }}
+                        extraYou={role === "manager" && st.defaults ? "You approve anything that sends, posts or changes data. This is a team default." : ""} />
+                    </>
+                  ), "onb-h-next")}
+                  {card(<ShieldCheck size={18} />, "Permissions", OB_PERM_ITEMS.filter(([k]) => t.ask[k]).length + " of " + OB_PERM_ITEMS.length + " steps need your approval", (
+                    <PermList items={OB_PERM_ITEMS} value={t.ask} onToggle={(k) => { setAg(sel, (x) => ({ ask: { ...x.ask, [k]: !x.ask[k] } })); say("Preview updated."); }} />
+                  ), "onb-h-perm")}
+                  {card(<Plug size={18} />, "Where I work", "Shared with the whole team. Connect once and every agent can use it.", (
+                    <>
+                      {data.map(connRow)}{signs.map(connRow)}{inboxes.map(connRow)}
+                      {!st.demo && (signs.length > 0 || data.some((k) => st.conns[k] === "none")) && <button className="btn-ter" onClick={useDemo}>{signs.length ? "Use demo sign-ins for all" : "Use demo data for all"}</button>}
+                      <p className="onb-small">Prototype: do not enter real sign-ins. Nothing typed here is saved or sent. Connecting is never required to save.</p>
+                    </>
+                  ), "onb-h-where")}
+                  {card(<Clock size={18} />, "When I run", OB_RUN(a)[t.run || 0], (
+                    <div className="cf-opts" role="radiogroup" aria-label="When I run">
+                      {OB_RUN(a).map((o, k) => <label key={k} className="cf-o"><input type="radio" name={"run-" + sel} checked={(t.run || 0) === k} onChange={() => setAg(sel, { run: k })} /><span>{o}</span></label>)}
+                    </div>
+                  ), "onb-h-run")}
+                  {card(<Bell size={18} />, "How I tell you", notifySum(t.notify), (
+                    <>
+                      <div className="cf-opts" role="radiogroup" aria-label="When I tell you">
+                        {[["ready", "When results are ready for review"], ["daily", "Once a day, in a summary"], ["never", "Never"]].map(([k, l]) => <label key={k} className="cf-o"><input type="radio" name={"nt-" + sel} checked={t.notify.when === k} onChange={() => setAg(sel, (x) => ({ notify: { ...x.notify, when: k } }))} /><span>{l}</span></label>)}
+                      </div>
+                      <div className="cf-cks">
+                        <label className="cf-o"><Cb label="In the app" checked={t.notify.app} onChange={() => setAg(sel, (x) => ({ notify: { ...x.notify, app: !x.notify.app } }))} /><span>In the app</span></label>
+                        <label className="cf-o"><Cb label="In Slack" checked={t.notify.slack} onChange={() => setAg(sel, (x) => ({ notify: { ...x.notify, slack: !x.notify.slack } }))} /><span>In Slack</span></label>
+                      </div>
+                    </>
+                  ), "onb-h-tell")}
+                  {card(<Users size={18} />, "Auto-assign", t.auto.on ? "On: " + ["all new work like this", "only Medicare and Medicare Advantage", "only commercial payers"][t.auto.scope].replace(/^./, (x) => x.toLowerCase()) : "Off", (
+                    <div className="cf-auto">
+                      <select className="cf-sel" aria-label="Which work to assign" value={t.auto.scope} onChange={(e) => setAg(sel, (x) => ({ auto: { ...x.auto, scope: +e.target.value } }))}>
+                        <option value={0}>All new work like this</option><option value={1}>Only Medicare and Medicare Advantage</option><option value={2}>Only commercial payers</option>
+                      </select>
+                      {obSw(t.auto.on, "Assign new work to " + obName(st, sel) + " automatically", (v) => setAg(sel, (x) => ({ auto: { ...x.auto, on: v } })))}
+                    </div>
+                  ), "onb-h-auto")}
+                  {card(<Sparkles size={18} />, "Here's how I'd handle this (" + prev.length + ")", "Three made-up items at your current setting.", (
+                    <>
+                      <ul className="onb-log" aria-live="polite">{prev.map((p) => <li key={p.label}><i aria-hidden="true" /><span className="onb-lg-b"><b>{p.label}</b><span className={allPrev ? "" : "clamp"}>{p.txt}</span></span><em>{p.time}</em></li>)}</ul>
+                      <button className="btn-ter" onClick={() => setAllPrev(!allPrev)}>{allPrev ? "Show less" : "Show all"}</button>
+                    </>
+                  ), "onb-h-prev")}
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+/* D: watch your team work, same layout as C */
+const obPlan = (P, st) => {
+  const on = obTeamIds(P, st).filter((id) => obAg(st, id).on), items = [];
+  on.forEach((id, k) => {
+    const a = OB_AGENTS[id], t = obAg(st, id);
+    for (let i = 0; i < 3; i++) items.push({ id: id + "-d" + i, agent: id, label: a.unit + (31200 + k * 97 + i * 13), need: t.level !== "auto", time: (9 + k) + ":" + String(5 + i * 9).padStart(2, "0") + " AM" });
+    items.push({ id: id + "-f", agent: id, label: a.unit + (31260 + k * 97), need: false, time: (9 + k) + ":40 AM" });
+  });
+  if (on.length) items.splice(2, 0, { id: on[0] + "-x", agent: on[0], label: OB_AGENTS[on[0]].unit + 31290, need: true, stuck: true, time: "9:12 AM" });
+  return items;
+};
+const OB_D0 = { n: 0, sel: null, res: {}, appr: {}, nudgeOff: {}, rule: {} };
+function ObWatch({ P, st, set, setAg, go, h1, say, onFinish }) {
+  const d = st.d || OB_D0;
+  const items = useMemo(() => obPlan(P, st), [st.stage, st.pick, JSON.stringify(st.added)]);
+  const setD = (fn) => set((x) => ({ ...x, d: { ...(x.d || OB_D0), ...fn(x.d || OB_D0) } }));
+  useEffect(() => {
+    if (!items.length || d.n >= items.length) return;
+    const gap = Math.max(500, Math.round(10000 / items.length));
+    const tm = setInterval(() => setD((x) => { const n = Math.min(items.length, x.n + 1), it = items[n - 1]; if (it) say("New: " + it.label + " from " + OB_AGENTS[it.agent].name + (it.stuck ? ". It couldn't finish." : ".")); return { n, sel: x.sel || (items[0] && items[0].id) }; }), gap);
+    return () => clearInterval(tm);
+  }, [items.length, d.n]);
+  const shown = items.slice(0, d.n), lvOf = (id) => obAg(st, id).level;
+  const needOf = (it) => it.stuck || (lvOf(it.agent) !== "auto" && it.need), res = (it) => d.res[it.id];
+  const groups = { need: shown.filter((it) => needOf(it) && !res(it)), can: shown.filter((it) => !needOf(it) && !res(it)), done: shown.filter((it) => res(it)) };
+  const sel = shown.find((it) => it.id === d.sel) || shown[0];
+  const sa = sel ? OB_AGENTS[sel.agent] : null, slv = sel ? OB_LEVELS.find((l) => l.k === lvOf(sel.agent)) : null;
+  const ch = (k) => (sa ? obOpt(sa, obAg(st, sel.agent), k) : "");
+  const approve = (it) => { setD((x) => ({ res: { ...x.res, [it.id]: "approved" }, appr: { ...x.appr, [it.agent]: (x.appr[it.agent] || 0) + 1 } })); say("Approved " + it.label + "."); };
+  const sendBack = (it) => { setD((x) => ({ res: { ...x.res, [it.id]: "sent" }, appr: { ...x.appr, [it.agent]: 0 } })); say("Sent back " + it.label + "."); };
+  const nudge = Object.keys(d.appr).find((aid) => d.appr[aid] >= 3 && !d.nudgeOff[aid] && lvOf(aid) !== "auto");
+  const tagOf = (it) => (res(it) === "approved" ? ["Approved", "green"] : res(it) === "sent" ? ["Sent back", "grey"] : it.stuck ? ["I couldn't finish this", "amber"] : needOf(it) ? ["Needs your decision", "amber"] : ["I can finish", "blue"]);
+  const header = (acts) => (
+    <>
+      <h1 ref={h1} tabIndex={-1} className="vh">Watch your team work</h1>
+      <DsTableHeader views={<DsTabs label="Today" value="today" onChange={() => {}} tabs={[["today", "Today's work"]]} />} actions={acts} />
+    </>
+  );
+  if (!items.length) return (
+    <div className="hub ext tlpg onb-c">
+      {header(<button className="btn primary" onClick={onFinish}>Go to Hub</button>)}
+      <div className="onb-panes one"><div className="empty"><b>No agents are on yet, so nothing runs today.</b><span>That is fine. Nothing is sorted or prepared until you turn an agent on. You can do that any time.</span><button className="btn" onClick={() => go("C")}>Back to set up</button></div></div>
+    </div>
+  );
+  return (
+    <div className="hub ext tlpg onb-c">
+      {header(<>
+        {slv && <span className="pl-pill blue onb-lv" aria-label={"Level for " + sa.name}><i />Level {slv.n} · {slv.l}</span>}
+        {sa && <button className="btn" onClick={() => set((x) => ({ ...x, stage: "C", sel: sel.agent }))}>Agent settings</button>}
+        <button className="btn primary" onClick={onFinish}>Go to Hub</button>
+      </>)}
+      <p className="onb-hint">A simulation with synthetic items. Results arrive over about ten seconds.</p>
+      <div className="onb-panes">
+        <aside className="onb-roster" aria-label="Today's work">
+          <div className="onb-sum"><span className="onb-sum-ic" aria-hidden="true"><AgentEmblem size={20} animate={false} /></span><b>Today's summary</b><span aria-live="polite">{shown.length} of {items.length} in · {groups.need.length} need your decision · {groups.can.length} I can finish · {groups.done.length} done</span></div>
+          {nudge && (
+            <div className="rl-tip onb-nudge" role="status">
+              <span className="rl-ic" aria-hidden="true"><Zap size={16} /></span>
+              <div className="rl-tx"><b>Let {OB_AGENTS[nudge].name} do these on its own?</b><span>You approved 3 {OB_AGENTS[nudge].kind} without changes. At Autopilot it finishes them when every condition you set is met, and still asks you first for anything you marked.</span></div>
+              <div className="rl-act"><button className="btn primary" onClick={() => { setAg(nudge, { level: "auto", levelSet: true }); setD((x) => ({ nudgeOff: { ...x.nudgeOff, [nudge]: true } })); say(OB_AGENTS[nudge].name + " is now on Autopilot."); }}>Let it</button><button className="btn-ter" onClick={() => setD((x) => ({ nudgeOff: { ...x.nudgeOff, [nudge]: true } }))}>Not now</button></div>
+            </div>
+          )}
+          {[["need", "Needs your decision", "amber"], ["can", "I can finish these", "blue"], ["done", "Done", "green"]].map(([k, l, tone]) => (groups[k].length ? (
+            <ObGroup key={k} tone={tone} label={l} n={groups[k].length}>
+              {groups[k].map((it) => { const ra = OB_AGENTS[it.agent], [tg, tt] = tagOf(it); return <ObRow key={it.id} on={sel && it.id === sel.id} color={ra.color} title={it.label} tag={tg} tone={tt} line={it.stuck ? ra.stuck[0] : "I would " + ra.act + "."} meta={ra.name + " · " + it.time} onClick={() => setD(() => ({ sel: it.id }))} />; })}
+            </ObGroup>
+          ) : null))}
+          {!shown.length && <p className="onb-empty">Your team is starting. The first results arrive in a moment.</p>}
+        </aside>
+        <section className="onb-detail" aria-label={sel ? sel.label : "Waiting for results"}>
+          {!sel ? <div className="empty"><b>Waiting for the first result.</b><span>It takes a few seconds.</span></div> : (
+            <>
+              <div className="onb-dh"><AgentMark color={sa.color} size={32} /><span className="onb-dh-t"><h2>{sel.label}</h2><span>{sa.name} · {sa.scope}</span></span></div>
+              {sel.stuck && !res(sel) && <div className="onb-ban amber top"><AlertTriangle size={16} aria-hidden="true" /><span className="onb-stuck"><b>I couldn't finish this.</b><span>Why: {sa.stuck[0]}</span><span>What you need to do: {sa.stuck[1]}</span></span></div>}
+              <div className="onb-cols">
+                <section aria-labelledby="onb-d1">
+                  <h3 id="onb-d1"><span className="onb-n">1</span>What happened</h3>
+                  <ul className="onb-log">
+                    <li><i aria-hidden="true" /><span className="onb-lg-b"><span>Picked up {sel.label} because {ch("trig")}.</span></span><em>{sel.time}</em></li>
+                    <li><i aria-hidden="true" /><span className="onb-lg-b"><span>{sel.stuck ? "Started to " + sa.act + ", but stopped: " + sa.stuck[0].charAt(0).toLowerCase() + sa.stuck[0].slice(1) : "Used " + ch("src") + " to " + sa.act + "."}</span></span><em>{sel.time}</em></li>
+                    <li><i aria-hidden="true" /><span className="onb-lg-b"><span>{sel.stuck ? "So I'll " + ch("miss") + " until it is fixed." : needOf(sel) ? "Left it for your decision." : "Ready to finish it on my own at your Autopilot setting."}</span></span><em>{sel.time}</em></li>
+                  </ul>
+                </section>
+                <section aria-labelledby="onb-d2">
+                  <h3 id="onb-d2"><span className="onb-n">2</span>What happens next</h3>
+                  {res(sel) === "approved" ? <p className="onb-p">Done. I did the step and logged it. Nothing else is needed.</p>
+                    : res(sel) === "sent" ? <p className="onb-p">Sent back. I will redo it and bring it back to you.</p>
+                    : sel.stuck ? (
+                      <>
+                        <p className="onb-p">{sa.stuck[1]} Then tell me to try again.</p>
+                        {!d.rule[sel.id] ? <button className="btn" onClick={() => setD((x) => ({ rule: { ...x.rule, [sel.id]: "shown" } }))}>Suggest a rule so I can finish next time</button>
+                          : d.rule[sel.id] === "shown" ? (
+                            <div className="rl-tip onb-rule" role="status"><span className="rl-ic" aria-hidden="true"><Zap size={16} /></span><div className="rl-tx"><b>Suggested rule</b><span>When {sa.stuck[2]}, I will {ch("miss")} and try again the next morning.</span></div><div className="rl-act"><button className="btn primary" onClick={() => { setD((x) => ({ rule: { ...x.rule, [sel.id]: "saved" } })); say("Rule saved."); }}>Use this rule</button><button className="btn-ter" onClick={() => setD((x) => ({ rule: { ...x.rule, [sel.id]: "no" } }))}>Not now</button></div></div>
+                          ) : d.rule[sel.id] === "saved" ? <p className="cp-done"><CircleCheck size={16} />Rule saved. Next time I will handle this on my own.</p> : <p className="onb-p">No rule for now.</p>}
+                        <div className="onb-acts"><button className="btn primary" onClick={() => { setD((x) => ({ res: { ...x.res, [sel.id]: "approved" } })); say("Marked as handled."); }}>I fixed it, try again</button></div>
+                      </>
+                    ) : needOf(sel) ? (
+                      <>
+                        <p className="onb-p">{lvOf(sel.agent) === "assist" ? "I prepared it and explained it. Do the step, then confirm." : "Approve it and I will do the step. Send it back and I will redo it."}</p>
+                        <div className="onb-acts"><button className="btn primary" onClick={() => approve(sel)}>{lvOf(sel.agent) === "assist" ? "Confirm" : "Approve"}</button><button className="btn" onClick={() => sendBack(sel)}>Send back</button></div>
+                      </>
+                    ) : (
+                      <>
+                        <p className="onb-p">I can finish this on my own. Every condition you set is met.</p>
+                        <div className="onb-acts"><button className="btn primary" onClick={() => { setD((x) => ({ res: { ...x.res, [sel.id]: "approved" } })); say("Finished " + sel.label + "."); }}>Let it finish</button><button className="btn" onClick={() => sendBack(sel)}>Hold it for me</button></div>
+                      </>
+                    )}
+                </section>
+              </div>
+              <div className="onb-ctx">
+                <h3 className="onb-ch">Supporting context</h3>
+                <div className="onb-cols">
+                  <section aria-labelledby="onb-d3"><h4 id="onb-d3">What I used</h4><div className="onb-chips">{sa.sources.map((x) => <span key={x} className="chip">{x}</span>)}</div><p className="onb-small">Synthetic item. Nothing was sent, posted or changed.</p></section>
+                  <section aria-labelledby="onb-d4"><h4 id="onb-d4">What was done</h4>
+                    <ul className="onb-log">
+                      <li><i aria-hidden="true" /><span className="onb-lg-b"><span>{sa.name} prepared the work.</span></span><em>{sel.time}</em></li>
+                      {res(sel) && <li><i aria-hidden="true" /><span className="onb-lg-b"><span>{res(sel) === "approved" ? "You approved it. The step is done." : "You sent it back."}</span></span><em>Just now</em></li>}
+                    </ul>
+                  </section>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+function Onboarding({ role, st, set, onSkip, onFinish }) {
+  const P = OB_PERSONAS[role] || OB_PERSONAS.biller;
+  const [msg, setMsg] = useState("");
+  const say = (m) => { setMsg(""); setTimeout(() => setMsg(m), 30); };
+  const h1 = useRef(null);
+  useEffect(() => { const tm = setTimeout(() => h1.current && h1.current.focus(), 40); return () => clearTimeout(tm); }, [st.stage, role]);
+  const go = (stage) => set((s) => ({ ...s, stage }));
+  const setAg = (id, patch) => set((s) => { const cur = obAg(s, id); return { ...s, team: { ...s.team, [id]: { ...cur, ...(typeof patch === "function" ? patch(cur) : patch) } } }; });
+  const props = { P, role, st, set, setAg, go, h1, say };
+  return (
+    <>
+      {st.stage === "L" && <ObLanding {...props} onSkip={onSkip} />}
+      {st.stage === "A" && <ObHello {...props} onSkip={onSkip} />}
+      {st.stage === "B" && <ObMeet {...props} />}
+      {st.stage === "C" && <ObSetup {...props} onFinish={onFinish} />}
+      {st.stage === "D" && <ObWatch {...props} onFinish={onFinish} />}
+      <div className="vh" role="status" aria-live="polite">{msg}</div>
+    </>
+  );
+}
+/* Home: the person's start page. Before setup it offers the agents; after, it points to the Hub */
+function AppHome({ role, setUp, onStart, onHub }) {
+  const P = OB_PERSONAS[role] || OB_PERSONAS.biller;
+  return (
+    <div className="hub fleet-home h3 app-home">
+      <div className="hub-top"><h1>Good morning, {P.name}.</h1></div>
+      {setUp ? (
+        <div className="rl-tip onb-eh" role="region" aria-label="Your agents">
+          <span className="rl-ic onb-rl-em" aria-hidden="true"><AgentEmblem size={18} animate={false} /></span>
+          <div className="rl-tx"><b>Your agents are working</b><span>See what they finished and what needs your review in the Hub.</span></div>
+          <div className="rl-act"><button className="btn primary" onClick={onHub}>Open Hub</button></div>
+        </div>
+      ) : (
+        <div className="rl-tip onb-eh" role="region" aria-label="Set up your agents">
+          <span className="rl-ic onb-rl-em" aria-hidden="true"><AgentEmblem size={18} animate={false} /></span>
+          <div className="rl-tx"><b>Set up your agents</b><span>A short introduction to the team that sorts your day, finishes what it can and brings you the rest.</span></div>
+          <div className="rl-act"><button className="btn primary" onClick={onStart}>Set up your agents</button></div>
+        </div>
+      )}
+      <div className="fc fc2 onb-ehcard"><div className="empty"><b>Your tasks and inbox</b><span>Tasks and Inbox are not part of this prototype.</span></div></div>
+    </div>
+  );
+}
+/* The home after "Set up later": no agents yet */
+function ObEmptyHome({ role, onStart }) {
+  const P = OB_PERSONAS[role] || OB_PERSONAS.biller;
+  return (
+    <div className="hub fleet-home h3">
+      <div className="rl-tip onb-eh" role="region" aria-label="Set up your agents">
+        <span className="rl-ic onb-rl-em" aria-hidden="true"><AgentEmblem size={18} animate={false} /></span>
+        <div className="rl-tx"><b>Set up your agents</b><span>A short introduction to the team that sorts your day, finishes what it can and brings you the rest.</span></div>
+        <div className="rl-act"><button className="btn primary" onClick={onStart}>Set up your agents</button></div>
+      </div>
+      <div className="h3-agh"><div className="dt-title"><h2>Top agents</h2></div></div>
+      <div className="fc fc2 onb-ehcard">
+        <div className="empty"><AgentEmblem size={32} animate={false} /><b>No agents yet, {P.name}.</b><span>Your work comes to you the usual way. Once your team is set up, each agent shows here with what it finished and what needs you.</span><button className="btn" onClick={onStart}>Set up your agents</button></div>
+      </div>
+    </div>
+  );
+}
+
+/* The Agents column, opened from the top bar: what each agent is doing, and its recent activity */
+const dockAgo = (t) => { if (!t.t) return t.note || ""; const m = Math.max(0, Math.round((Date.now() - t.t) / 60000)); return m < 1 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
+const DOCK_STATE = { needs: "Needs your review", reviewed: "Checked by the Watchdog", working: "Working on it", queued: "Waiting for its turn", done: "Done" };
+/* A suggested agent, as a card at the top of the Agents column: ask first, then show it working */
+function DockOffer({ offer, progress, onBuild, onLater, onView, inDetail }) {
+  if (offer.stage === "done") {
+    const { total, ready } = progress, all = total > 0 && ready >= total;
+    return (
+      <section className="dk-offer done" role="region" aria-label={offer.name + " is set up"} aria-live="polite">
+        <div className="dk-of-h"><span className="dk-of-em" aria-hidden="true"><AgentEmblem size={16} animate={!all} /></span><span className="dk-of-k">{inDetail ? "Just set up" : "New agent"}</span><button className="ibtn" aria-label="Dismiss" onClick={onLater}><X size={14} /></button></div>
+        <b className="dk-of-t">{inDetail ? "Set up and working" : offer.name + " is set up and working"}</b>
+        <p>{total > 0 ? "It started on " + total + " Full Denials that nobody owns yet. " : "It is watching for new Full Denials. "}Every result comes to you for review, and nothing is sent without your approval.</p>
+        <ul className="dk-of-ck">
+          <li><Check size={14} />Instructions saved</li>
+          <li><Check size={14} />{offer.docs} context documents added</li>
+          {total > 0 && <li><Check size={14} />Started on {total} Full Denials</li>}
+        </ul>
+        {total > 0 && (
+          <div className="dk-of-pg">
+            <div className="fc-bar" role="progressbar" aria-label="Results ready for review" aria-valuemin={0} aria-valuemax={total} aria-valuenow={ready}><i style={{ width: (ready / total) * 100 + "%" }} /></div>
+            <span>{all ? "All " + total + " results are ready for review" : ready + " of " + total + " ready for review"}</span>
+          </div>
+        )}
+        <div className="dk-of-a">{inDetail ? <><button className="btn primary" onClick={onLater}>Done</button><button className="btn-ter" onClick={onView}>Open agent page</button></> : <><button className="btn primary" onClick={onView}>Open agent page</button><button className="btn-ter" onClick={onLater}>Done</button></>}</div>
+      </section>
+    );
+  }
+  return (
+    <section className="dk-offer" role="region" aria-label="Suggested agent">
+      <div className="dk-of-h"><span className="dk-of-em" aria-hidden="true"><AgentEmblem size={16} /></span><span className="dk-of-k">Suggested agent</span><button className="ibtn" aria-label="Not now" onClick={onLater}><X size={14} /></button></div>
+      <b className="dk-of-t">Build an agent for Full Denials?</b>
+      <p>You solved all {offer.count} Full Denials in My Claims. An agent can do the first pass next time:</p>
+      <ul className="dk-of-ck plain"><li>Fix the diagnoses</li><li>Prepare the resubmission</li><li>Send each result to you for review</li></ul>
+      <div className="dk-of-a"><button className="btn primary" onClick={onBuild}>Build agent</button><button className="btn-ter" onClick={onLater}>Not now</button></div>
+    </section>
+  );
+}
+function AgentsDock({ setUp, agents, tasks, onClose, onStart, onOpenTask, onOpenHub, view: viewP, setView: setViewP, offer, offerProgress, onBuild, onOfferLater, onOfferView, onOpenAgent, onEditAgent }) {
+  const [viewL, setViewL] = useState(null); /* null: the list, "all": every agent, or an agent id */
+  const view = viewP !== undefined ? viewP : viewL, setView = setViewP || setViewL;
+  const ref = useRef(null);
+  useEffect(() => { const h = ref.current && ref.current.querySelector("h2"); if (h) h.focus(); }, [view]);
+  const by = (id) => tasks.filter((t) => t.agent.id === id);
+  const stat = (a) => { const l = by(a.id); return { total: l.length, done: l.filter((t) => t.grp === "done").length, review: l.filter((t) => t.grp === "needs").length, working: l.filter((t) => t.grp === "working").length, queued: l.filter((t) => t.grp === "queued").length }; };
+  const totalWork = tasks.length, totalReview = tasks.filter((t) => t.grp === "needs").length;
+  const pill = (a, s) => (a.paused ? ["Paused", "grey"] : s.review > 0 ? ["Needs you", "amber"] : s.working > 0 ? ["Live", "green"] : ["Idle", "grey"]);
+  const recent = (l) => [...l].sort((x, y) => (y.t || 0) - (x.t || 0));
+  const head = (title, back, openId) => (
+    <div className="dk-h">
+      {back && <button className="ibtn" aria-label="Back to agents" onClick={() => setView(null)}><ChevronLeft size={18} /></button>}
+      <h2 tabIndex={-1}>{title}</h2>
+      <span className="grow" />
+      {openId && onOpenAgent && <button className="ibtn" aria-label="Open agent page" title="Open agent page" onClick={() => onOpenAgent(openId)}><Maximize2 size={15} /></button>}
+      <button className="ibtn" aria-label="Close agents" onClick={onClose}><X size={16} /></button>
+    </div>
+  );
+  const offerCard = offer && offer.stage !== "done" ? <DockOffer offer={offer} progress={offerProgress || { total: 0, ready: 0 }} onBuild={onBuild} onLater={onOfferLater} onView={onOfferView} /> : null;
+  if (!setUp) return (
+    <aside className="dk" ref={ref} aria-label="Agents">
+      {head("Agents")}
+      {offerCard}
+      {!offerCard && <div className="dk-empty">
+        <span className="dk-empty-em" aria-hidden="true"><AgentEmblem size={36} animate={false} /></span>
+        <b>No agents yet</b>
+        <span>Once your team is set up, you will see what each agent is working on, and what needs you.</span>
+        <button className="btn primary" onClick={onStart}>Set up your agents</button>
+      </div>}
+    </aside>
+  );
+  if (view) {
+    const a = view === "all" ? null : agents.find((x) => x.id === view);
+    const rows = a ? recent(by(a.id)).slice(0, 14) : agents.map((x) => ({ x, s: stat(x), last: recent(by(x.id))[0] }));
+    return (
+      <aside className="dk" ref={ref} aria-label={a ? a.name + " recent activity" : "Recent activity"}>
+        {head(a ? a.name : "Recent activity", true, a ? a.id : null)}
+        {a && offer && offer.stage === "done" && offer.agentId === a.id && <DockOffer inDetail offer={offer} progress={offerProgress || { total: 0, ready: 0 }} onBuild={onBuild} onLater={onOfferLater} onView={onOfferView} />}
+        <p className="dk-sum">{a ? (() => { const s = stat(a); return s.total + " tasks this week. " + s.done + " done, " + s.review + " need your review, " + s.working + " in progress."; })() : (agents.length === 1 ? "Your agent worked " : "Your " + agents.length + " agents worked ") + totalWork + " tasks this week. " + totalReview + " need your review."}</p>
+        {a && (() => { const s = withSetup({ ...a }), L = OB_LEVELS.find((l) => l.k === BX_LV[s.level || "suggest"]) || OB_LEVELS[0]; const asks = PERMS.filter(([k]) => s.perms && s.perms[k]).map(([k]) => ({ send: "send", post: "post", writeoff: "write off", appeal: "appeal" })[k]); const row = (label, value) => <button className="dk-cz-r" onClick={() => onEditAgent && onEditAgent(a.id)}><span className="dk-cz-l">{label}</span><span className="dk-cz-v">{value}</span><Pencil size={13} aria-hidden="true" /></button>; return (
+          <section className="dk-cz" aria-label={"Customize " + a.name}>
+            <div className="dk-cz-h"><b>Customize</b>{onOpenAgent && <button className="btn" onClick={() => onOpenAgent(a.id)}>Open agent page</button>}</div>
+            {row("How I will work", (s.instructions || "No instructions yet.").split("\n").filter(Boolean)[0] || "No instructions yet.")}
+            {row("What happens next", "Level " + L.n + " · " + L.l + (asks.length ? ", asks first to " + asks.join(", ") : ""))}
+            {row("When I run", triggersSummary(s.triggers))}
+            {row("How I tell you", notifySum(s.notify))}
+          </section>
+        ); })()}
+        <h3 className="dk-sec">Recent activity</h3>
+        <ul className="dk-list">
+          {a ? rows.map((t) => (
+            <li key={t.id}><button className="dk-row" onClick={() => onOpenTask(t)}>
+              <AgentMark color={agentColor(a)} size={28} />
+              <span className="dk-row-t"><b>{t.title || t.type}</b><span>{(t.ref || t.claim.id) + " · " + DOCK_STATE[t.grp]}</span></span>
+              <em>{dockAgo(t)}</em>
+            </button></li>
+          )) : rows.map(({ x, s, last }) => (
+            <li key={x.id}><button className="dk-row" onClick={() => setView(x.id)}>
+              <AgentMark color={agentColor(x)} size={28} />
+              <span className="dk-row-t"><b>{x.name}</b><span>{s.done} of {s.total} tasks done</span></span>
+              <em>{last ? dockAgo(last) : ""}</em>
+            </button></li>
+          ))}
+        </ul>
+        {a && <button className="btn-ter dk-more" onClick={() => (onOpenAgent ? onOpenAgent(a.id) : onOpenHub())}>Open agent page</button>}
+      </aside>
+    );
+  }
+  return (
+    <aside className="dk" ref={ref} aria-label="Agents">
+      {head("Agents")}
+      {offerCard}
+      <button className="dk-card" onClick={() => setView("all")}>
+        <span className="dk-ic" aria-hidden="true"><Clock size={16} /></span>
+        <span className="dk-ct"><b>Recent activity</b><span>{agents.length === 1 ? "Your agent worked" : "Your " + agents.length + " agents worked"} {totalWork} tasks this week. {totalReview} need your review.</span></span>
+        <ChevronRight size={16} aria-hidden="true" />
+      </button>
+      <h3 className="dk-sec">Your agents</h3>
+      <div className="dk-cards">
+        {agents.map((a) => { const s = stat(a), [pl, tone] = pill(a, s), last = recent(by(a.id))[0]; return (
+          <button key={a.id} className="dk-card" onClick={() => setView(a.id)}>
+            <AgentMark color={agentColor(a)} size={28} />
+            <span className="dk-ct"><b>{a.name}</b><span>{s.review} need review · {s.working} working</span><span className="dk-ct-m">{!last ? "No work yet" : !last.t ? "Last result " + dockAgo(last) : dockAgo(last) === "now" ? "Last result just now" : "Last result " + dockAgo(last) + " ago"}</span></span>
+            <span className={"pl-pill " + tone}><i />{pl}</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        ); })}
+      </div>
+    </aside>
+  );
+}
 const RULE_AFTER = 5; /* approvals of the same kind of result, without changes, before a rule is suggested */
+/* Where the prototype starts, from the address.
+   /claims: the Claims page, agents not set up and no onboarding first
+   /hub: the Hub, agents already set up
+   / or /onboarding: the onboarding landing */
+const START = (() => { const p = (typeof window !== "undefined" ? window.location.pathname : "/").replace(/\/+$/, "").toLowerCase(); return p.endsWith("/claims") ? "claims" : p.endsWith("/hub") ? "hub" : "onboarding"; })();
 export default function App() {
-  const [page, setPage] = useState("agents"); /* the prototype starts on the Hub */
+  const [page, setPage] = useState(START === "claims" ? "claims" : "agents"); /* the address picks where the prototype starts */
   const [navOff, setNavOff] = useState(false);
   const [msg, setMsg] = useState("");
   const [agents, setAgents] = useState(SEED_AGENTS);
@@ -3512,7 +4714,17 @@ export default function App() {
   const [chats, setChats] = useState(() => [...SEED_CHATS, ...SEED_AGENTS.map(setupThread)]); /* every agent starts with its configuration thread */
   const [addOpen, setAddOpen] = useState(false); /* the Add an agent modal */
   /* demo control: view as a biller or a billing manager. ?role=manager starts as a manager, Shift+M switches, ?present or Shift+P hides the control */
-  const [persona, setPersona] = useState(() => (/[?&]role=manager/.test(window.location.search) ? "manager" : "biller"));
+  const [persona, setPersona] = useState(() => (/[?&]role=manager/.test(window.location.search) ? "manager" : /[?&]role=frontdesk/.test(window.location.search) ? "frontdesk" : "biller"));
+  /* first-run onboarding: each user type keeps its own state; ?onboarding or Restart onboarding shows it */
+  const [obMode, setObMode] = useState(true); /* the app always starts in the onboarding */
+  const [obs, setObs] = useState(() => { const o = { biller: obFresh("biller"), manager: obFresh("manager"), frontdesk: obFresh("frontdesk") }; if (START === "hub") Object.keys(o).forEach((k) => { o[k] = { ...o[k], status: "done" }; }); return o; }); /* /hub starts with the agents set up */
+  const ob = obs[persona] || obs.biller;
+  const setOb = (fn) => setObs((p) => ({ ...p, [persona]: typeof fn === "function" ? fn(p[persona]) : fn }));
+  const restartOb = () => { setObMode(true); setObs((p) => ({ ...p, [persona]: obFresh(persona) })); setPage("onboarding"); };
+  const obSkipped = obMode && ob.status === "skipped";
+  const obSetUp = !obMode || ob.status === "done"; /* the agents are set up */
+  const firstRun = useRef(true);
+  useEffect(() => { const first = firstRun.current; firstRun.current = false; if (first && START === "claims") return; /* /claims opens straight on Claims */ if (obs[persona] && obs[persona].status === "new") setPage("onboarding"); else setPage((pg) => (pg === "onboarding" ? "agents" : pg)); }, [persona]); /* on start, and for a user type that has not done the onboarding yet */
   const [hidePersona, setHidePersona] = useState(() => /[?&]present(=|&|$)/.test(window.location.search));
   useEffect(() => {
     const h = (e) => { const tg = e.target; if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable))) return; const k = e.key.toLowerCase(); if (k === "p") setHidePersona((v) => !v); else if (k === "m") setPersona((v) => (v === "manager" ? "biller" : "manager")); };
@@ -3536,16 +4748,29 @@ export default function App() {
   const dropRule = (aid, type) => { setAutoRules((p) => p.filter((r) => ruleKey(r.agentId, r.type) !== ruleKey(aid, type))); setRuleOff((p) => ({ ...p, [ruleKey(aid, type)]: true })); notify("Rule off. These results wait for your review again."); };
   const skipRule = (aid, type) => setRuleOff((p) => ({ ...p, [ruleKey(aid, type)]: true }));
   const [homeCard, setHomeCard] = useState(null); /* the agent card to open when you come back to Home */
+  const [dockOpen, setDockOpen] = useState(false); /* the Agents column from the top bar */
+  const [dockView, setDockView] = useState(null); /* what the column shows: the list, every agent, or one agent */
+  const closeDock = () => { setDockOpen(false); setDockView(null); }; /* a full page takes the room, so the column folds away */
+  const [agentFrom, setAgentFrom] = useState(null); /* the page an agent's page was opened from, for the breadcrumb */
+  const [claimsTab, setClaimsTab] = useState("mine"); /* the Claims view to come back to */
+  const prevPage = useRef(page);
+  const isAgentPage = (p) => !!p && (p.startsWith("agent:") || p.startsWith("agent-edit:")) && p !== "agent:new";
+  useEffect(() => { if (isAgentPage(page) && !isAgentPage(prevPage.current)) setAgentFrom(prevPage.current); prevPage.current = page; }, [page]);
+  const [claimsJump, setClaimsJump] = useState(null); /* opens the Agent work view on the Claims page, filtered to one agent */
   const backToCard = (id) => { setHomeCard(id); setPage("agents"); };
   const renderAgent = (ag, o = {}) => <AgentPage key={ag.id + ":" + (o.n || 0)} embedded ruleTips={ruleTipsFor(ag.id)} rules={autoRules.filter((r) => r.agentId === ag.id)} onAddRule={(t) => addRule(ag.id, t)} onSkipRule={(t) => skipRule(ag.id, t)} onDropRule={(t) => dropRule(ag.id, t)} focus={o.focus || null} onFocused={() => {}} pa={paPre} paStep={paStep} onPaAccept={paAccept} goPA={() => setPage("prior-auth")} gen={gen} onGen={genAct} agents={agents} cat={agentCat(ag, athelasTemplates())} threads={[...chats.filter((c) => c.agentId === ag.id && c.setup), ...chats.filter((c) => c.agentId === ag.id && !c.setup)]} onBack={() => setPage("agents")} onOpenThread={(id) => setPage("chat:" + id)} onNewThread={(a) => setPage("chat:new:" + a.id)} skills={skillsFor(ag)} pickSkills={availableSkills} onManageSkills={() => goTools("skills")} agent={ag} claims={claims} activity={activity} onUpdate={(patch) => update(ag.id, patch)} onRule={(r) => setRule(ag, r)} onApprove={(ids) => review(ids, "approved")} onReview={review} onEdit={editProposal} onChat={sendChat} dir={dir} goClaims={goClaims} notify={notify} />; /* the whole agent page, inside its Home card */
   const [paOver, setPaOver] = useState({}), [paStep, setPaStep] = useState({}); /* what you did with authorizations: one record for Home, the agent and the page */
   const paPre = PA_PRE.map((r) => ({ ...r, ...(paOver[r.id] || {}) }));
+  const SEED_IDS = SEED_AGENTS.map((a) => a.id);
+  const dockAgents = obSetUp ? agents : agents.filter((a) => !SEED_IDS.includes(a.id)); /* before setup, only the agents you made yourself */
+  const dockTasks = buildTasks(claims, activity, agents, gen || {}, paPre).filter((t) => dockAgents.some((a) => a.id === t.agent.id)); /* for the Agents column and its badge */
+  const dockBadge = dockAgents.filter((a) => !a.paused && dockTasks.some((t) => t.agent.id === a.id && t.grp === "needs")).length; /* agents waiting on you */
   const paAccept = (r, i) => { const { toast, ...patch } = paOutcome(r, i); setPaOver((p) => ({ ...p, [r.id]: { ...p[r.id], ...patch } })); setPaStep((p) => ({ ...p, [r.id]: patch.grp ? 0 : (p[r.id] || 0) + 1 })); if (toast) notify(toast); };
   const genAct = (id, state, text) => setGen((p) => ({ ...p, [id]: { ...p[id], ...(state ? { state } : {}), ...(text != null ? { text } : {}) } }));
   const [offer, setOffer] = useState(null); /* the "build an agent" prompt */
   const [asked, setAsked] = useState(false); /* we ask once */
   const [builderSeed, setBuilderSeed] = useState(null);
-  const onFullDenialsDone = (count) => { if (asked) return; setAsked(true); setOffer({ count }); };
+  const onFullDenialsDone = (count) => { if (asked) return; setAsked(true); setOffer({ count }); setDockView(null); setDockOpen(true); }; /* the suggestion opens the Agents column, as a card */
   const buildFromOffer = () => {
     const o = offer, d = seedFromFullDenials(o.count, agents.map((a) => a.name)).draft;
     const a = { id: "ag" + Date.now(), name: d.name, init: initials(d.name), description: d.description, instructions: d.instructions, context: d.context, rule: { ...d.rule, on: false }, paused: false };
@@ -3553,6 +4778,8 @@ export default function App() {
     setAgents((p) => [...p, a]); setChats((p) => [setupThread(a), ...p]);
     if (ids.length) { const r = doAssign(claims, ids, a.id, { auto: true, agentIds: [...agentIds, a.id], now: Date.now(), reason: "Assigned when the agent was set up" }); setClaims(r.claims); setActivity((x) => [...r.events, ...x]); }
     setOffer({ ...o, stage: "done", agentId: a.id, name: a.name, docs: a.context.length }); /* the biller stays in the work list */
+    setClaimsJump({ agentId: a.id, n: Date.now() }); /* the Agent work view appears, filtered to the new agent */
+    setDockView(a.id); setDockOpen(true); /* and the column shows the new agent, with its set-up card */
   };
   const offerTasks = offer && offer.agentId ? claims.filter((c) => c.assignee === offer.agentId && c.work) : [];
   const offerProgress = { total: offerTasks.length, ready: offerTasks.filter((c) => c.work.state === "ready").length };
@@ -3672,7 +4899,7 @@ export default function App() {
     setTimeout(() => add({ from: "agent", text: "Got it. I will use that on my next pass and update the proposal.", t: Date.now() }), 900);
   };
   const create = (d) => {
-    const a = { id: "ag" + Date.now(), name: d.name.trim(), init: initials(d.name), description: d.description, instructions: d.instructions, context: d.context, rule: d.rule ? { ...d.rule } : null, triggers: d.triggers, fromTemplate: d.fromTemplate, skills: d.skills || [], notify: d.notify, level: d.level, perms: d.perms, paused: false };
+    const a = { id: "ag" + Date.now(), name: d.name.trim(), init: initials(d.name), color: d.color || undefined, description: d.description, instructions: d.instructions, context: d.context, rule: d.rule ? { ...d.rule } : null, triggers: d.triggers, fromTemplate: d.fromTemplate, skills: d.skills || [], notify: d.notify, level: d.level, perms: d.perms, paused: false };
     setAgents((p) => [...p, a]); setPage("chat:cfg-" + a.id); /* after Create: the configuration thread, as a chat */
     setChats((p) => [setupThread(a), ...p]);
     if (d.rule && d.rule.on) {
@@ -3683,6 +4910,17 @@ export default function App() {
     } else notify(`Created ${a.name}`);
   };
   const togglePause = (a) => { update(a.id, { paused: !a.paused }); notify(a.paused ? `Resumed ${a.name}` : `Paused ${a.name}. Its work waits until you resume.`); };
+  const duplicateAgent = (a) => {
+    const taken = agents.map((x) => x.name); let name = a.name + " copy", n = 2; while (taken.includes(name)) name = a.name + " copy " + n++;
+    const s = withSetup({ ...a });
+    setBuilderSeed({ id: Date.now(), copyOf: a.id, reply: "This is a copy of " + a.name + ". Change anything, then create the new agent.", draft: { name, description: s.description, instructions: s.instructions, context: [...(s.context || [])], rule: s.rule ? { ...s.rule, on: false } : null, triggers: s.triggers, notify: s.notify, level: s.level, perms: s.perms, skills: s.skills, color: a.color } });
+    setPage("agent:new");
+  };
+  const saveEdit = (a, d) => {
+    const name = (d.name || "").trim() || a.name;
+    update(a.id, { name, init: initials(name), description: d.description, instructions: d.instructions, context: d.context, rule: d.rule, triggers: d.triggers, notify: d.notify, level: d.level, perms: d.perms, skills: d.skills, color: d.color || a.color });
+    setPage("agent:" + a.id); notify("Saved changes to " + name + ".");
+  };
   const removeAgent = (a) => {
     const n = claims.filter((c) => c.work && c.work.agentId === a.id || c.assignee === a.id).length;
     setClaims((p) => p.map((c) => (c.assignee === a.id || (c.work && c.work.agentId === a.id) ? { ...c, assignee: c.assignee === a.id ? null : c.assignee, auto: false, work: null } : c)));
@@ -3696,34 +4934,41 @@ export default function App() {
 
   const dir = Object.fromEntries([...AGENTS, ...agents.map(toAssignee)].map((a) => [a.id, a]));
   const agent = page.startsWith("agent:") && page !== "agent:new" ? agents.find((a) => "agent:" + a.id === page) : null;
+  const editAgent = page.startsWith("agent-edit:") ? agents.find((a) => "agent-edit:" + a.id === page) : null;
   const chatObj = page === "chat:new" ? { id: "new", name: "New chat", agentId: null, msgs: [] } : page.startsWith("chat:new:") ? { id: "new", name: "New thread", agentId: page.slice(9), msgs: [] } : page.startsWith("chat:") ? chats.find((c) => "chat:" + c.id === page) || null : null;
-  const toHome = { l: "Agents", go: () => setPage("agents") }; /* "Agents" in the breadcrumb returns to the agents home */
-  const crumb = page === "prior-auth" ? ["Daily Operations", "Prior Authorizations"] : page === "agents" ? [toHome, "Home"] : page === "skills" ? [toHome, "Tools"] : page === "documents" ? [toHome, "Documents"] : page === "chats" ? [toHome, "Threads"] : chatObj ? (chatObj.agentId && agents.find((a) => a.id === chatObj.agentId) ? [{ l: agents.find((a) => a.id === chatObj.agentId).name, go: () => backToCard(chatObj.agentId) }, chatObj.setup ? "Configuration" : chatObj.name] : [{ l: "Threads", go: () => setPage("chats") }, chatObj.name]) : page === "agent:new" ? [toHome, "New agent"] : agent ? [toHome, agent.name] : ["Claims"];
+  const toHome = { l: "Agents", go: () => setPage("agents") }; /* "Agents" in the breadcrumb returns to the Hub */
+  const crumb = editAgent ? [{ l: editAgent.name, go: () => setPage("agent:" + editAgent.id) }, "Edit"] : page === "onboarding" ? ["Agents"] : page === "prior-auth" ? ["Daily Operations", "Prior Authorizations"] : page === "home" ? ["Home"] : page === "agents" ? [toHome, "Hub"] : page === "skills" ? [toHome, "Tools"] : page === "documents" ? [toHome, "Documents"] : page === "chats" ? [toHome, "Threads"] : chatObj ? (chatObj.agentId && agents.find((a) => a.id === chatObj.agentId) ? [{ l: agents.find((a) => a.id === chatObj.agentId).name, go: () => backToCard(chatObj.agentId) }, chatObj.setup ? "Configuration" : chatObj.name] : [{ l: "Threads", go: () => setPage("chats") }, chatObj.name]) : page === "agent:new" ? [toHome, "New agent"] : agent ? [agentFrom === "claims" ? { l: "Claims", go: () => setPage("claims") } : agentFrom === "prior-auth" ? { l: "Prior Authorizations", go: () => setPage("prior-auth") } : toHome, agent.name] : ["Claims"];
+
 
   return (
     <div className="app">
       <style>{CSS}</style>
       <AgentGradient />
       <div className={"shell" + (navOff ? " navoff" : "")}>
-        <SideNav page={page} onGo={go} notify={notify} agents={agents} readyCounts={readyCounts} chats={chats} onNewChat={() => setPage("chat:new")} />
+        <SideNav convo={obMode && ob.status !== "done" && ob.q1 ? { label: "Set up your team", on: page === "onboarding" && ob.stage === "A", onOpen: () => { setOb((s) => ({ ...s, status: "new", stage: "A" })); setPage("onboarding"); } } : null} setup={obSetUp} demo={{ persona, onPersona: setPersona, onRestart: restartOb, hidden: hidePersona, setup: obSetUp, onSetup: (v) => { if (v) { setObMode(true); setOb((s) => ({ ...s, status: "done" })); setChats([...SEED_CHATS, ...SEED_AGENTS.map(setupThread)]); setPage("agents"); } else restartOb(); } }} page={page} onGo={go} notify={notify} agents={agents} readyCounts={readyCounts} chats={chats} onNewChat={() => setPage("chat:new")} />
         <div className="rightcol">
-          <TopBar navOff={navOff} onToggleNav={() => setNavOff(!navOff)} crumb={crumb} notify={notify} />
+          <TopBar navOff={navOff} onToggleNav={() => setNavOff(!navOff)} crumb={crumb} notify={notify} dock={dockOpen} onAgents={() => { setDockOpen(!dockOpen); setDockView(null); }} agentsBadge={dockBadge} />
+          <div className="rc-body">
           <main className="canvas">
+            {page === "onboarding" && <Onboarding key={persona} role={persona} st={ob} set={setOb} onSkip={() => { setObMode(true); setOb((s) => ({ ...s, status: "skipped" })); setPage("home"); notify("Okay. You can set up your agents any time from Home."); }} onFinish={() => { setOb((s) => ({ ...s, status: "done" })); setChats([obThread(OB_PERSONAS[persona] || OB_PERSONAS.biller, ob)]); setPage("agents"); }} />}
             {page === "prior-auth" && <PriorAuthPage notify={notify} over={paOver} step={paStep} onAccept={paAccept} />}
-            {page === "claims" && <ClaimsPage notify={notify} claims={claims} agents={agents} assign={assign} review={review} editProposal={editProposal} sendChat={sendChat} myStep={myStep} onMyStep={(id, n) => setMyStep((p) => ({ ...p, [id]: n }))} myGone={myGone} onFullDenialsDone={onFullDenialsDone} onMyGone={(id) => setMyGone((p) => (p.includes(id) ? p : [...p, id]))} intent={intent} clearIntent={() => setIntent(null)} goAgent={(id) => setPage("agent:" + id)} />}
-            {agent && <AgentPage key={agent.id} ruleTips={ruleTipsFor(agent.id)} rules={autoRules.filter((r) => r.agentId === agent.id)} onAddRule={(t) => addRule(agent.id, t)} onSkipRule={(t) => skipRule(agent.id, t)} onDropRule={(t) => dropRule(agent.id, t)} focus={focus} onFocused={() => setFocus(null)} pa={paPre} paStep={paStep} onPaAccept={paAccept} goPA={() => setPage("prior-auth")} gen={gen} onGen={genAct} agents={agents} cat={agentCat(agent, athelasTemplates())} threads={[...chats.filter((c) => c.agentId === agent.id && c.setup), ...chats.filter((c) => c.agentId === agent.id && !c.setup)]} onBack={() => setPage("agents")} onOpenThread={(id) => setPage("chat:" + id)} onNewThread={(a) => setPage("chat:new:" + a.id)} skills={skillsFor(agent)} pickSkills={availableSkills} onManageSkills={() => goTools("skills")} agent={agent} claims={claims} activity={activity} onUpdate={(patch) => update(agent.id, patch)} onRule={(r) => setRule(agent, r)} onApprove={(ids) => review(ids, "approved")} onReview={review} onEdit={editProposal} onChat={sendChat} dir={dir} goClaims={goClaims} notify={notify} />}
-            {page === "agents" && <HubPage renderAgent={renderAgent} homeCard={homeCard} onHomeCardUsed={() => setHomeCard(null)} onOpenTask={(t) => { setFocus({ agentId: t.agent.id, taskId: t.id }); setPage("agent:" + t.agent.id); }} pa={paPre} gen={gen} onGen={genAct} persona={persona} myGone={myGone} onOpenClaims={() => setPage("claims")} onReview={review} onEdit={editProposal} notify={notify} agents={agents} claims={claims} activity={activity} onOpen={(a) => setPage("agent:" + a.id)} onNew={() => setAddOpen("add")} onShowAll={() => goTools("templates")} onPause={togglePause} onDelete={removeAgent} />}
+            {page === "claims" && <ClaimsPage initialTab={claimsTab} onTabChange={setClaimsTab} onCreateAgent={() => { setBuilderSeed(null); setPage("agent:new"); }} agentViews={dockAgents} jump={claimsJump} notify={notify} claims={claims} agents={agents} assign={assign} review={review} editProposal={editProposal} sendChat={sendChat} myStep={myStep} onMyStep={(id, n) => setMyStep((p) => ({ ...p, [id]: n }))} myGone={myGone} onFullDenialsDone={onFullDenialsDone} onMyGone={(id) => setMyGone((p) => (p.includes(id) ? p : [...p, id]))} intent={intent} clearIntent={() => setIntent(null)} goAgent={(id) => setPage("agent:" + id)} />}
+            {agent && <AgentPage key={agent.id} onEditAgent={() => setPage("agent-edit:" + agent.id)} onDuplicate={() => duplicateAgent(agent)} onDeleteAgent={() => removeAgent(agent)} onPause={() => togglePause(agent)} ruleTips={ruleTipsFor(agent.id)} rules={autoRules.filter((r) => r.agentId === agent.id)} onAddRule={(t) => addRule(agent.id, t)} onSkipRule={(t) => skipRule(agent.id, t)} onDropRule={(t) => dropRule(agent.id, t)} focus={focus} onFocused={() => setFocus(null)} pa={paPre} paStep={paStep} onPaAccept={paAccept} goPA={() => setPage("prior-auth")} gen={gen} onGen={genAct} agents={agents} cat={agentCat(agent, athelasTemplates())} threads={[...chats.filter((c) => c.agentId === agent.id && c.setup), ...chats.filter((c) => c.agentId === agent.id && !c.setup)]} onBack={() => setPage("agents")} onOpenThread={(id) => setPage("chat:" + id)} onNewThread={(a) => setPage("chat:new:" + a.id)} skills={skillsFor(agent)} pickSkills={availableSkills} onManageSkills={() => goTools("skills")} agent={agent} claims={claims} activity={activity} onUpdate={(patch) => update(agent.id, patch)} onRule={(r) => setRule(agent, r)} onApprove={(ids) => review(ids, "approved")} onReview={review} onEdit={editProposal} onChat={sendChat} dir={dir} goClaims={goClaims} notify={notify} />}
+            {page === "home" && <AppHome role={persona} setUp={obSetUp} onStart={() => { setOb((s) => ({ ...s, status: "new" })); setPage("onboarding"); }} onHub={() => setPage("agents")} />}
+            {page === "agents" && !obSetUp && <ObEmptyHome role={persona} onStart={() => { setOb((s) => ({ ...s, status: "new" })); setPage("onboarding"); }} />}
+            {page === "agents" && obSetUp && <HubPage renderAgent={renderAgent} homeCard={homeCard} onHomeCardUsed={() => setHomeCard(null)} onOpenTask={(t) => { setFocus({ agentId: t.agent.id, taskId: t.id }); setPage("agent:" + t.agent.id); }} pa={paPre} gen={gen} onGen={genAct} persona={persona} myGone={myGone} onOpenClaims={() => setPage("claims")} onReview={review} onEdit={editProposal} notify={notify} agents={agents} claims={claims} activity={activity} onOpen={(a) => setPage("agent:" + a.id)} onNew={() => { setBuilderSeed(null); setPage("agent:new"); }} onShowAll={() => goTools("templates")} onPause={togglePause} onDelete={removeAgent} />}
             {page === "skills" && <SkillsPage key={"tools" + toolsKey} initialTab={toolsTab} onUseTemplate={addFromTemplate} onDescribe={() => setPage("agent:new")} agents={agents} notify={notify} mine={mySkills} added={addedExt} onAddSkill={addSkill} onAddExisting={(id) => setAddedExt((p) => (p.includes(id) ? p : [...p, id]))} />}
             {page === "documents" && <DocumentsPage agents={agents} notify={notify} />}
             {page === "chats" && <ChatsPage chats={chats} agents={agents} onOpen={(id) => setPage("chat:" + id)} onNew={() => setPage("chat:new")} />}
             {chatObj && <ChatPage key={chatObj.id} chat={chatObj} agents={agents} onSend={sendChatMsg} onBack={() => (chatObj.agentId ? backToCard(chatObj.agentId) : setPage("chats"))} onOpenAgent={() => backToCard(chatObj.agentId)} onAction={(a, c) => (a.id === "settings" ? backToCard(c.agentId) : threadAction(a, c))} />}
-            {page === "agent:new" && <AgentBuilder key={builderSeed ? builderSeed.id : "blank"} seed={builderSeed} agents={agents} skills={availableSkills} onBrowse={() => setAddOpen(true)} onCreate={create} onCancel={() => setPage("agents")} />}
+            {editAgent && (() => { const s = withSetup({ ...editAgent }); return <AgentBuilder key={"edit-" + editAgent.id} mode="edit" seed={{ id: "edit-" + editAgent.id, reply: "You are editing " + editAgent.name + ". Changes apply to new work, not to results already waiting for you.", draft: { name: editAgent.name, description: s.description, instructions: s.instructions, context: [...(s.context || [])], rule: s.rule, triggers: s.triggers, notify: s.notify, level: s.level, perms: s.perms, skills: s.skills, color: editAgent.color } }} agents={agents.filter((x) => x.id !== editAgent.id)} skills={availableSkills} onCreate={(d) => saveEdit(editAgent, d)} onCancel={() => setPage("agent:" + editAgent.id)} />; })()}
+            {page === "agent:new" && <AgentBuilder key={builderSeed ? builderSeed.id : "blank"} seed={builderSeed} templates={athelasTemplates()} pickedId={builderSeed && builderSeed.template ? builderSeed.template.id : builderSeed ? null : "blank"} onPick={(t) => (t ? addFromTemplate(t) : setBuilderSeed(null))} agents={agents} skills={availableSkills} onBrowse={() => setAddOpen(true)} onCreate={create} onCancel={() => setPage("agents")} />}
           </main>
+            {dockOpen && <AgentsDock offer={offer} offerProgress={offerProgress} onBuild={buildFromOffer} onOfferLater={laterOffer} onOfferView={() => { const id = offer.agentId; setOffer(null); closeDock(); setPage("agent:" + id); }} setUp={dockAgents.length > 0} agents={dockAgents} tasks={dockTasks} view={dockView} setView={setDockView} onClose={() => { setDockOpen(false); setDockView(null); }} onStart={() => { setOb((s) => ({ ...s, status: "new" })); setPage("onboarding"); }} onOpenHub={() => { closeDock(); setPage("agents"); }} onOpenAgent={(id) => { closeDock(); setPage("agent:" + id); }} onEditAgent={(id) => { closeDock(); setPage("agent-edit:" + id); }} onOpenTask={(t) => { closeDock(); setFocus({ agentId: t.agent.id, taskId: t.id }); setPage("agent:" + t.agent.id); }} />}
+          </div>
         </div>
       </div>
-      {!hidePersona && <PersonaSwitch value={persona} onChange={setPersona} />}
       {addOpen && <AddAgentModal mode={addOpen} templates={athelasTemplates()} onAdd={(t) => { setAddOpen(false); addFromTemplate(t); }} onDescribe={() => { setAddOpen(false); setPage("agent:new"); }} onClose={() => setAddOpen(false)} />}
-      {offer && <AgentOffer offer={offer} progress={offerProgress} onBuild={buildFromOffer} onLater={laterOffer} onView={() => { const id = offer.agentId; setOffer(null); setPage("agent:" + id); }} />}
       {msg && !offer && <div className="toast" role="status">{msg}</div>}
     </div>
   );
@@ -5092,7 +6337,6 @@ button.st-more{cursor:pointer}button.st-more:hover{background:var(--d10)}
 .h3-itx{min-width:0;display:flex;flex-direction:column}.h3-itx b{font-weight:400;color:var(--fg1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.h3-itx em{font-style:normal;font-size:12px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .h3-x{position:absolute;top:12px;right:12px;z-index:2}
 .h3-col[aria-label="Team"]{position:sticky}
-@media (max-width:1200px){.h3-body.with-col{grid-template-columns:minmax(0,1fr)}.h3-col{position:static;max-height:none}.fc3-h{grid-template-columns:40px minmax(0,1fr) 18px 28px}.fc3-h .fc-b{grid-column:1 / -1;grid-row:2}}
 /* Home 3 card: the metrics below the title, completion as a metric, no bar */
 .fc3-h{grid-template-columns:40px minmax(0,1fr) 18px 28px;align-items:center}
 .fc3-main{min-width:0;display:flex;flex-direction:column;gap:8px}
@@ -5178,6 +6422,580 @@ button.st-more{cursor:pointer}button.st-more:hover{background:var(--d10)}
 .ti-bars .ti-col{height:100%;align-items:flex-end}
 .ti-bar i{flex-shrink:0}
 .ti-av.ti-agm{background:transparent}
+/* Home 3 layout: the side panel keeps a max width; as the screen narrows both columns shrink, then they stack */
+.h3-body,.h3-body.with-col,.h3-body.with-col.team{display:flex;flex-wrap:wrap;align-items:flex-start;gap:20px;container-type:inline-size}
+.h3-agents{flex:1 1 520px;min-width:0}
+.h3-col{flex:1 1 280px;max-width:360px;min-width:0}
+.h3-body.team .h3-col{flex-basis:400px;max-width:560px}
+.h3-body.full .h3-col{flex:1 1 100%;max-width:none}
+@container (max-width:819px){.h3-col,.h3-body.team .h3-col{flex-basis:100%;max-width:none;position:static;max-height:none}}
+@container (max-width:939px){.h3-body.team .h3-col{flex-basis:100%;max-width:none;position:static;max-height:none}}
+.persona-sep{width:1px;height:16px;background:rgba(255,255,255,.25);margin:0 4px}
+/* ---------- first-run onboarding, built from the app's components ---------- */
+.persona-sep{width:1px;height:16px;background:rgba(255,255,255,.25);margin:0 4px}
+.onb{max-width:1080px}
+.onb h1:focus,.onb-c h1:focus{outline:none}
+.onb-hd{margin-bottom:24px}
+.onb-hd h1{margin:0 0 6px;font-size:24px;font-weight:600;color:var(--fg1)}
+.onb-hd p{margin:0;max-width:680px;font-size:14px;line-height:1.55;color:var(--fg2)}
+.onb-crew{display:flex;margin-bottom:14px}.onb-crew>span{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:var(--base);border:1px solid var(--bs);margin-left:-8px}.onb-crew>span:first-child{margin-left:0}
+.onb-sec{margin-bottom:24px}
+.onb-sh{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}.onb-sh h2{margin:0;font-size:16px;font-weight:600;color:var(--fg1)}.onb-sh span{color:var(--fg3)}
+.onb-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.onb-tiles.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.onb-tile{gap:6px;min-height:84px}
+.onb-tile-h{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:100%}
+.onb-tile-l{font-size:14px;font-weight:500;color:var(--fg1)}
+.onb-ck{flex:none;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--bst);display:grid;place-items:center;color:#fff}
+.onb-ck.on{background:var(--accent);border-color:var(--accent)}
+.onb-foot{display:flex;align-items:center;gap:12px;margin-top:8px}
+.onb-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+.onb-card{cursor:default}.onb-card.excl{opacity:.55}
+.onb-card-h{display:flex;align-items:flex-start;gap:10px}
+.onb-card-t{min-width:0;display:flex;flex-direction:column;gap:2px}.onb-card-t b{font-size:14px;font-weight:600;color:var(--fg1)}.onb-card-t span{color:var(--fg2);line-height:1.45}
+.onb-dl{margin:0;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:10px;background:#f6f7f9}
+.onb-dl dt{font-size:12px;color:var(--fg3)}.onb-dl dd{margin:2px 0 0;color:var(--fg1);line-height:1.4}
+.onb-more{border-top:1px solid var(--bs);padding-top:10px}
+.onb-more h3{margin:8px 0 4px;font-size:13px;font-weight:600;color:var(--fg1)}.onb-more h3:first-child{margin-top:0}
+.onb-more ol{margin:0;padding-left:18px;line-height:1.5;color:var(--fg2)}.onb-more p{margin:0;line-height:1.5;color:var(--fg2)}
+.onb-card-f{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.onb-ghost{margin:12px 0 20px;border:1px dashed var(--bst);border-radius:14px;background:var(--base)}
+.onb-ghost-h{display:flex;align-items:center;gap:8px;width:100%;padding:14px 16px;border:0;background:none;font:inherit;font-weight:500;color:var(--fg1);cursor:pointer;border-radius:14px}
+.onb-ghost-h:hover{background:var(--d5)}
+.onb-addl{list-style:none;margin:0;padding:0 12px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+.onb-addl li{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--bs);border-radius:12px}
+.onb-al-t{flex:1;min-width:0;display:flex;flex-direction:column}.onb-al-t b{font-weight:500;color:var(--fg1)}.onb-al-t span{color:var(--fg2)}
+.onb-none{color:var(--fg3)}
+.onb-c .dth{margin-bottom:0}
+.onb-c .onb-lv{height:24px}
+.onb-hint{margin:0 12px 10px;color:var(--fg3)}
+.onb-def{margin:0 12px 10px}
+.onb-panes{margin:0 12px 12px;display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);border:1px solid var(--bs);border-radius:12px;overflow:hidden;background:var(--base);min-height:540px}
+.onb-panes.one{display:block}
+.onb-roster{border-right:1px solid var(--bs);overflow:auto}
+.onb-sum{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-bottom:1px solid var(--bs)}.onb-sum b{font-weight:600;color:var(--fg1)}.onb-sum span{font-size:12px;color:var(--fg3)}
+.onb-gh{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;background:var(--bg1,#fafafa);border-bottom:1px solid var(--bs)}
+.onb-row{position:relative;display:flex;gap:10px;width:100%;padding:10px 14px;border:0;border-bottom:1px solid var(--bs);background:var(--base);font:inherit;text-align:left;color:inherit;cursor:pointer}
+.onb-row:hover{background:var(--bg1,#fafafa)}
+.onb-row.on{background:#f3f3f3;box-shadow:inset 4px 0 0 #b9c4fb}
+.onb-row-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.onb-row-t{display:flex;align-items:center;gap:8px;min-width:0}.onb-row-t b{flex:1;min-width:0;font-weight:500;color:var(--fg1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onb-row-t .pl-pill{flex:none}
+.onb-row-j{color:var(--fg2);line-height:1.4}.onb-row-s{font-size:12px;color:var(--fg3)}
+.onb-addrow{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--bs)}
+.onb-empty{padding:14px;color:var(--fg3)}
+.onb-detail{min-width:0;padding:16px 20px 18px;overflow:auto}
+.onb-dh{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.onb-dh-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.onb-dh-t h2{margin:0;font-size:16px;font-weight:600;color:var(--fg1)}.onb-dh-t span{color:var(--fg2)}
+.onb-ban{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;margin-bottom:16px}
+.onb-ban.amber{background:#fdf1d3;color:#7a5006}.onb-ban.green{background:#e4f6ec;color:#0c5f3e}
+.onb-ban>span:first-of-type{flex:1;min-width:0}
+.onb-ban.top{align-items:flex-start}.onb-stuck{display:flex;flex-direction:column;gap:2px}
+.onb-swl{font-weight:500}
+.onb-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.onb-cols h3{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;font-weight:600;color:var(--fg1)}
+.onb-n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent-sub);color:var(--fg-accent);font-size:12px}
+.onb-brief{margin:0 0 12px;line-height:1.9;color:var(--fg1)}
+.onb-pick{appearance:none;-webkit-appearance:none;border:0;border-bottom:1px dashed var(--fg-accent);border-radius:0;background:transparent;padding:0 2px;font:inherit;color:var(--fg-accent);cursor:pointer;max-width:100%}
+.onb-pick:hover{background:var(--accent-sub-h)}
+.onb-field{display:flex;flex-direction:column;gap:6px}.onb-field span{font-weight:500;color:var(--fg1)}
+.onb-q{margin:0 0 8px;color:var(--fg1)}
+.onb-seg{margin-bottom:12px}
+.onb-do{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.onb-do>div{padding:10px 12px;border-radius:10px;background:#f6f7f9}
+.onb-do h4{margin:0 0 4px;font-size:12px;font-weight:500;color:var(--fg3)}.onb-do ul{margin:0;padding-left:16px;line-height:1.5;color:var(--fg1)}
+.onb-ask{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.onb-ask>span{color:var(--fg2);margin-right:2px}
+.onb-chip{border:0;cursor:pointer;font:inherit;font-weight:500;gap:6px;padding:0 10px}.onb-chip.on{background:var(--accent-sub);color:var(--fg-accent)}
+.onb-ctx{margin-top:18px;padding-top:14px;border-top:1px solid var(--bs)}
+.onb-ch{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--fg1)}
+.onb-ctx h4{margin:0 0 8px;font-size:12px;font-weight:500;color:var(--fg3)}
+.onb-conn{display:flex;align-items:center;gap:10px;padding:8px 10px;margin-bottom:6px;border:1px solid var(--bs);border-radius:10px}
+.onb-ci{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--d5);color:var(--fg2)}
+.onb-cn{flex:1;min-width:0;display:flex;flex-direction:column}.onb-cn b{font-weight:500;color:var(--fg1)}.onb-cn span{font-size:12px;color:var(--fg3)}
+.onb-small{margin:8px 0 0;font-size:12px;color:var(--fg3)}
+.onb-log{list-style:none;margin:0 0 6px;padding:0}
+.onb-log li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--bs)}
+.onb-log li>i{flex:none;width:6px;height:6px;margin-top:7px;border-radius:50%;background:var(--fg-accent)}
+.onb-lg-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;color:var(--fg2)}.onb-lg-b b{font-weight:500;color:var(--fg1)}
+.onb-lg-b .clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.onb-log li>em{flex:none;font-style:normal;font-size:12px;color:var(--fg3)}
+.onb-df{display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding-top:12px;border-top:1px solid var(--bs)}
+.onb-acts{display:flex;align-items:center;gap:8px;margin-top:8px}
+.onb-p{margin:0 0 8px;line-height:1.5;color:var(--fg2)}
+.onb-chips{display:flex;flex-wrap:wrap;gap:6px}
+.onb-nudge{margin:10px 12px}.onb-rule{margin:8px 0}
+.onb-nudge .rl-act,.onb-rule .rl-act{flex-direction:column;align-items:stretch}
+.onb-eh{margin-bottom:20px}
+.onb-ehcard{margin-top:12px}.onb-ehcard .empty{padding:40px 0}.onb-ehcard .empty span{max-width:520px;text-align:center;line-height:1.5}
+.onb-corner{position:fixed;right:16px;bottom:14px;z-index:20;font-size:12px;color:var(--fg3);background:var(--base);border:1px solid var(--bs);border-radius:100px;padding:4px 10px}
+@media (max-width:1180px){.onb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.onb-cols{grid-template-columns:1fr}.onb-panes{grid-template-columns:1fr}.onb-roster{border-right:0;border-bottom:1px solid var(--bs)}.onb-tiles.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){.onb *,.onb-c *{transition:none !important;animation:none !important}}
+.persona .persona-ic{width:28px;padding:0;display:inline-grid;place-items:center}
+.onb-team{display:grid;place-items:center;width:52px;height:52px;margin-bottom:14px;border-radius:14px;background:var(--base);border:1px solid var(--bs)}
+.onb-sum{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center}.onb-sum-ic{grid-row:span 2;width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:var(--d5)}
+.onb-rl-em{background:var(--base)}
+/* ---------- onboarding landing: gradient, noise, the emblem, micro animations ---------- */
+.onl{position:relative;flex:1;min-height:100%;overflow:hidden;display:grid;place-items:center;background:linear-gradient(124deg,#f1f3fe 12%,#cfd6fc 100%);isolation:isolate}
+.onl-bg{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.onl-blob{position:absolute;width:46vmax;height:46vmax;border-radius:50%;filter:blur(70px);opacity:.42;animation:onl-drift 26s ease-in-out infinite alternate}
+.onl-blob.b1{left:-12%;top:-18%;background:radial-gradient(circle,#c9d2ff 0%,transparent 65%)}
+.onl-blob.b2{right:-14%;top:-10%;background:radial-gradient(circle,#f6c6dd 0%,transparent 62%);animation-duration:31s;animation-delay:-6s}
+.onl-blob.b3{left:8%;bottom:-26%;background:radial-gradient(circle,#bfead6 0%,transparent 62%);animation-duration:34s;animation-delay:-12s}
+.onl-blob.b4{right:4%;bottom:-24%;background:radial-gradient(circle,#ffd9b8 0%,transparent 60%);opacity:.3;animation-duration:29s;animation-delay:-3s}
+@keyframes onl-drift{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(4%,3%,0) scale(1.08)}100%{transform:translate3d(-3%,5%,0) scale(.96)}}
+.onl-grid{position:absolute;inset:-48px;background-image:linear-gradient(rgba(19,30,95,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(19,30,95,.055) 1px,transparent 1px);background-size:48px 48px;-webkit-mask-image:radial-gradient(ellipse 60% 55% at 50% 46%,#000 10%,transparent 72%);mask-image:radial-gradient(ellipse 60% 55% at 50% 46%,#000 10%,transparent 72%);animation:onl-pan 40s linear infinite}
+@keyframes onl-pan{to{transform:translate3d(48px,48px,0)}}
+.onl-noise{position:absolute;inset:0;opacity:.07;mix-blend-mode:multiply;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.onl-spark{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:0 0 10px 2px rgba(17,50,238,.35);opacity:0;animation:onl-spark 9s ease-in-out infinite}
+@keyframes onl-spark{0%{opacity:0;transform:translate3d(0,14px,0) scale(.6)}25%{opacity:.9}70%{opacity:.5}100%{opacity:0;transform:translate3d(0,-46px,0) scale(1)}}
+.onl-c{display:flex;flex-direction:column;align-items:center;gap:14px;padding:40px 24px;margin-top:-52px;text-align:center}
+.onl-em{position:relative;width:220px;height:220px;display:grid;place-items:center;margin-bottom:6px}
+.onl-mark{position:relative;z-index:2;display:grid;place-items:center;animation:onl-in 1.1s cubic-bezier(.2,.8,.2,1) both,onl-float 7s ease-in-out 1.2s infinite}
+@keyframes onl-in{from{opacity:0;transform:scale(.72) rotate(-35deg);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+@keyframes onl-float{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-8px) rotate(6deg)}}
+.onl-glow{position:absolute;inset:6%;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.95) 0%,rgba(207,214,252,.6) 38%,transparent 70%);filter:blur(6px);animation:onl-pulse 5.5s ease-in-out infinite}
+@keyframes onl-pulse{0%,100%{transform:scale(.92);opacity:.75}50%{transform:scale(1.08);opacity:1}}
+.onl-ring{position:absolute;border-radius:50%;border:1px solid rgba(17,50,238,.16);animation:onl-spin 22s linear infinite,onl-fade .9s ease-out .4s both}
+.onl-ring.r1{inset:-14%}.onl-ring.r2{inset:-30%;border-style:dashed;border-color:rgba(17,50,238,.1);animation-duration:38s;animation-direction:reverse}
+.onl-ring i{position:absolute;top:-3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#1132ee;box-shadow:0 0 12px 3px rgba(17,50,238,.45)}
+.onl-ring.r2 i{width:4px;height:4px;margin-left:-2px;top:-2px;background:#7b8cff}
+@keyframes onl-spin{to{transform:rotate(360deg)}}
+@keyframes onl-fade{from{opacity:0}to{opacity:1}}
+.onl-h{margin:0;font-size:clamp(40px,5.4vw,76px);line-height:1.05;font-weight:600;letter-spacing:-.025em;color:#131e5f;outline:none}
+.onl-h span{display:inline-block;background:linear-gradient(100deg,#131e5f 0%,#131e5f 40%,#1132ee 50%,#131e5f 60%,#131e5f 100%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:onl-word .9s cubic-bezier(.2,.8,.2,1) both,onl-sheen 2.6s ease-in-out both;animation-delay:calc(.35s + var(--d) * .09s),calc(1.3s + var(--d) * .12s)}
+@keyframes onl-word{from{opacity:0;transform:translateY(18px);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+@keyframes onl-sheen{from{background-position:100% 0}to{background-position:0 0}}
+.onl-acts{display:flex;flex-direction:column;align-items:center;padding:12px;margin-top:22px;animation:onl-word .8s cubic-bezier(.2,.8,.2,1) .85s both}
+.onl-cta{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 24px;border:0;border-radius:100px;background:#1132ee;color:#fff;font:inherit;font-size:17px;font-weight:500;line-height:1.6;cursor:pointer;box-shadow:0 8px 24px -10px rgba(17,50,238,.7);transition:transform .2s ease,box-shadow .2s ease,background .2s ease}
+.onl-cta::after{content:"";position:absolute;top:0;bottom:0;left:-40%;width:30%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-20deg);animation:onl-shine 4.5s ease-in-out 2.2s infinite}
+@keyframes onl-shine{0%{left:-40%}22%,100%{left:130%}}
+.onl-cta:hover{transform:translateY(-2px);box-shadow:0 14px 30px -10px rgba(17,50,238,.75);background:#0d27c0}
+.onl-cta:active{transform:translateY(0)}
+.onl-cta:focus-visible,.onl-skip:focus-visible{outline:3px solid rgba(17,50,238,.45);outline-offset:3px}
+.onl-cta-ic{display:inline-grid;place-items:center;width:20px;height:20px;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.onl-cta:hover .onl-cta-ic{transform:rotate(90deg) scale(1.1)}
+.onl-skip{height:48px;padding:0 20px;border:0;border-radius:100px;background:transparent;color:#1132ee;font:inherit;font-size:17px;font-weight:500;line-height:1.6;cursor:pointer;transition:background .2s ease}
+.onl-skip:hover{background:rgba(17,50,238,.07)}
+@media (prefers-reduced-motion:reduce){.onl *,.onl *::after{animation:none !important;transition:none !important}.onl-h span{-webkit-text-fill-color:#131e5f}}
+.onl .onl-h:focus,.onl .onl-h:focus-visible{outline:none;box-shadow:none}
+/* the onboarding questions as a thread */
+.onb-thread{display:flex;flex-direction:column;gap:12px;max-width:820px;padding-bottom:8px}
+.onb-thread .cmsg{max-width:680px}
+.onb-thread .cmsg p{font-size:14px;line-height:1.55}
+.onb-av{background:var(--base)}
+.onb-q-wrap{display:flex;flex-direction:column;gap:10px}
+.onb-ask-t{margin-left:36px;display:flex;flex-direction:column;gap:10px}
+.onb-ask-t .onb-tile{animation:onb-rise .38s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * 55ms + 60ms)}
+.onb-send{display:flex;align-items:center;gap:10px;color:var(--fg3);animation:onb-rise .38s cubic-bezier(.2,.8,.2,1) .25s both}
+.onb-m{animation:onb-pop .36s cubic-bezier(.2,.8,.2,1) both}
+.cmsg.you.onb-m{flex-direction:column;align-items:flex-end;gap:2px;animation-name:onb-send}
+.onb-chg{font-size:12px;padding:0 4px;height:22px}
+.onb-dots{display:inline-flex !important;align-items:center;gap:4px;padding:12px 14px !important}
+.onb-dots i{width:6px;height:6px;border-radius:50%;background:var(--fg3);animation:onb-dot 1.1s ease-in-out infinite}
+.onb-dots i:nth-child(2){animation-delay:.15s}.onb-dots i:nth-child(3){animation-delay:.3s}
+.onb-done{max-width:620px}
+.onb-names{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.onb-name{gap:6px;animation:onb-rise .38s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * 70ms + 120ms)}
+@keyframes onb-pop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes onb-send{from{opacity:0;transform:translateX(14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes onb-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes onb-dot{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+@media (prefers-reduced-motion:reduce){.onb-thread *{animation:none !important}}
+.chip.onb-name{display:inline-flex;align-items:center;line-height:normal;overflow:visible;font-weight:500}
+.chip.onb-chip{display:inline-flex;align-items:center;line-height:normal}
+/* Home, Tasks, Inbox (and Agents before setup) at the top of the sidebar, styled like the group headers */
+.snav-top{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:2px}
+.shead.snav-ti{padding:0 8px;border-radius:var(--r-soft);height:30px}
+.shead.snav-ti:hover{background:var(--d5)}
+.shead.snav-ti.on{background:var(--accent-sub);color:var(--fg-accent)}
+.shead.snav-ti>span:not(.snav-badge){flex:1;min-width:0}
+.shead.snav-ti .snav-badge{flex:0 0 auto;min-width:20px;height:18px;padding:0 6px;border-radius:9px;background:#b3261e;color:#fff;font-size:11px;font-weight:600;display:inline-grid;place-items:center}
+/* demo controls inside the impersonation card: small and quiet */
+.imp-demo{display:flex;align-items:center;gap:4px;margin-top:4px;padding-top:6px;border-top:1px solid rgba(17,50,238,.12);font-size:12px;color:var(--fg3)}
+.imp-as{flex:1;min-width:0;position:relative;display:flex;align-items:center;gap:4px}
+.imp-as>span{flex:none}
+.imp-as select{appearance:none;-webkit-appearance:none;min-width:0;flex:1;height:22px;padding:0 16px 0 4px;border:0;border-radius:6px;background:transparent;font:inherit;font-size:12px;color:var(--fg2);cursor:pointer}
+.imp-as select:hover{background:rgba(255,255,255,.5)}
+.imp-as select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.imp-as svg{position:absolute;right:4px;pointer-events:none;color:var(--fg3)}
+.imp-rs{flex:none;width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--fg3);cursor:pointer}
+.imp-rs:hover{background:rgba(255,255,255,.5);color:var(--fg2)}
+.imp-rs:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* Set up your team: a plain list, one agent in one column, the bar pinned at the bottom */
+.onb-c2{flex:1;min-height:0;display:flex;flex-direction:column}
+.onb-c2 h1:focus{outline:none}
+.onb-top{flex:none;display:flex;align-items:center;gap:12px;height:60px;padding:0 16px;border-bottom:1px solid var(--bs);background:var(--base)}
+.onb-top-em{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--bs)}
+.onb-top h1{margin:0;font-size:16px;font-weight:600;color:var(--fg1)}
+.onb-top-n{color:var(--fg2)}
+.onb-split{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr)}
+.onb-list{border-right:1px solid var(--bs);overflow:auto;padding:14px 10px;background:var(--base)}
+.onb-list-h{margin:0 6px 8px;font-size:13px;font-weight:600;color:var(--fg1)}
+.onb-list ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.onb-li{display:flex;align-items:center;gap:10px;width:100%;padding:8px 8px;border:0;border-radius:10px;background:transparent;font:inherit;text-align:left;color:inherit;cursor:pointer}
+.onb-li:hover{background:var(--d5)}
+.onb-li.on{background:var(--accent-sub)}
+.onb-li-t{flex:1;min-width:0;display:flex;flex-direction:column}.onb-li-t b{font-weight:500;color:var(--fg1)}.onb-li-t span{font-size:12px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onb-more2{margin-top:10px;padding:0 4px}.onb-more2 ul{margin-top:6px}
+.onb-more2 .onb-addrow{border:0;padding:6px 4px}
+.onb-teamdef{display:flex;align-items:center;gap:10px;margin:14px 4px 0;padding:10px 12px;border:1px solid var(--bs);border-radius:12px}
+.onb-teamdef>span{flex:1;min-width:0;display:flex;flex-direction:column}.onb-teamdef b{font-weight:500;color:var(--fg1)}.onb-teamdef>span>span{font-size:12px;color:var(--fg3)}
+.onb-pane{min-width:0;min-height:0;display:flex;flex-direction:column;background:#f7f7f8}
+.onb-ph{flex:none;display:flex;align-items:center;gap:12px;height:64px;padding:0 20px;border-bottom:1px solid var(--bs);background:var(--base)}
+.onb-ph-em{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--bs)}
+.onb-ph-t{min-width:0;display:flex;flex-direction:column}.onb-ph-t b{font-size:15px;font-weight:600;color:var(--fg1)}.onb-ph-t span{font-size:12px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
+.onb-pb{flex:1;min-height:0;overflow:auto;padding:24px 24px 32px}
+.onb-pin{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.onb-sc{border:1px solid var(--bs);border-radius:16px;background:var(--base);padding:18px 20px}
+.onb-sc-h{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.onb-sc-ic{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--d5);color:var(--fg2)}
+.onb-sc-t{display:flex;flex-direction:column}.onb-sc-t h3{margin:0;font-size:15px;font-weight:500;color:var(--fg1)}.onb-sc-t span{color:var(--fg2)}
+.onb-sc-b{display:flex;flex-direction:column;gap:12px}
+.onb-sc-b .onb-seg{align-self:flex-start;margin:0}
+.onb-do1 h4{margin:0 0 4px;font-size:12px;font-weight:500;color:var(--fg3)}.onb-do1 ul{margin:0;padding-left:18px;line-height:1.55;color:var(--fg1)}
+.onb-sc-b .onb-brief{margin:0}
+.onb-sc-b .onb-conn{margin:0}
+.onb-sc-b .onb-small{margin:0}
+.onb-sc-b>.btn-ter{align-self:flex-start}
+.onb-bar{flex:none;display:flex;align-items:center;gap:12px;height:60px;padding:0 16px;border-top:1px solid var(--bs);background:var(--base)}
+.onb-bar-n{color:var(--fg3)}
+@media (max-width:1100px){.onb-split{grid-template-columns:1fr}.onb-list{border-right:0;border-bottom:1px solid var(--bs);max-height:220px}.onb-top-n{display:none}}
+.app-home .hub-top{margin-bottom:16px}
+/* the agent builder uses the Set up your team cards */
+.bx-cards{display:flex;flex-direction:column;gap:16px}
+.bx-cards .onb-sc-h{position:relative}
+.bx-aside{margin-left:auto}
+.bx-sub{margin:4px 0 0;font-size:12px;font-weight:500;color:var(--fg3)}
+.bx-cards .bx-tpl{margin-top:0}
+.bx-cards .ag-docs{margin:0}
+/* the builder with the templates on the left, like Set up your team */
+.bx-split{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr)}
+.bx-split .bx-body{min-height:0;overflow:auto}
+.bx-tlist{display:flex;flex-direction:column;min-height:0}
+.bx-tlist ul{flex:1;min-height:0;overflow:auto}
+.bx-tq{margin:0 4px 10px;width:auto}
+.bx-tic{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:#e4f6f1;color:#0f766e}
+.bx-tic.blank{background:var(--d5);color:var(--fg2)}
+.imp-demo{flex-direction:column;align-items:stretch}
+.imp-row{display:flex;align-items:center;gap:4px}
+@media (max-width:1100px){.bx-split{grid-template-columns:1fr}.bx-tlist{max-height:240px;border-right:0;border-bottom:1px solid var(--bs)}}
+.bx:has(> .bx-split){overflow:hidden}
+.bx-split .bx-body{display:block}
+.bx-split .bx-in{margin:0 auto}
+/* cards, take two: a header above a hairline, option cards for the level, one responsibility panel */
+.onb-sc{padding:0;border-radius:16px;overflow:hidden}
+.onb-sc-h{margin:0;padding:16px 20px;border-bottom:1px solid var(--bs)}
+.onb-sc-ic{width:32px;height:32px;border-radius:9px}
+.onb-sc-t h3{font-size:14px;font-weight:600}
+.onb-sc-t span{font-size:13px;color:var(--fg3)}
+.onb-sc-b{padding:16px 20px 20px;gap:16px}
+.lv-pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lv-opt{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;border:1px solid var(--bs);border-radius:12px;background:var(--base);font:inherit;text-align:left;color:inherit;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.lv-opt:hover{border-color:var(--bst)}
+.lv-opt.on{border-color:var(--accent);background:var(--accent-sub-h);box-shadow:0 0 0 1px var(--accent) inset}
+.lv-opt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lv-top{display:flex;align-items:center;justify-content:space-between;width:100%}
+.lv-n{font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--fg3)}
+.lv-opt.on .lv-n{color:var(--fg-accent)}
+.lv-rd{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--bst);display:grid;place-items:center}
+.lv-opt.on .lv-rd{border-color:var(--accent)}.lv-rd i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.lv-opt b{font-size:14px;font-weight:600;color:var(--fg1)}
+.lv-s{font-size:12px;line-height:1.4;color:var(--fg2)}
+.rsp{border-radius:12px;background:#f6f7f9;padding:4px 14px}
+.rsp-row{display:flex;align-items:flex-start;gap:12px;padding:10px 0}
+.rsp-row+.rsp-row{border-top:1px solid var(--bs)}
+.rsp-who{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--base);border:1px solid var(--bs)}
+.rsp-who.you{background:var(--avatar-bg,#6068e8);border-color:transparent;color:#fff;font-size:11px;font-weight:600}
+.rsp-t{display:flex;flex-direction:column;gap:2px;min-width:0}.rsp-t b{font-size:13px;font-weight:600;color:var(--fg1)}.rsp-t span{line-height:1.5;color:var(--fg2)}
+.ask-b{display:flex;flex-direction:column;gap:10px;padding-top:4px}
+.ask-t{display:flex;flex-direction:column;gap:2px}.ask-t b{font-size:13px;font-weight:600;color:var(--fg1)}.ask-t span{font-size:12px;color:var(--fg3)}
+.ask-chips{display:flex;flex-wrap:wrap;gap:8px}
+.ask-c{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px solid var(--bs);border-radius:100px;background:var(--base);font:inherit;font-size:13px;font-weight:500;color:var(--fg2);cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.ask-c:hover{border-color:var(--bst)}
+.ask-c.on{background:var(--accent-sub);border-color:transparent;color:var(--fg-accent)}
+.ask-c:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* connections read as one list inside a card */
+.onb-sc-b .onb-conn{border:0;border-radius:0;padding:10px 0;border-bottom:1px solid var(--bs)}
+.onb-sc-b .onb-conn:last-of-type{border-bottom:0}
+.onb-sc-b .onb-small{color:var(--fg3)}
+@media (max-width:900px){.lv-pick{grid-template-columns:1fr}}
+/* personalization card */
+.pz{display:flex;align-items:flex-start;gap:16px}
+.pz-prev{flex:none;width:64px;height:64px;border-radius:16px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 10%,#fff);border:1px solid color-mix(in srgb,var(--c) 22%,#fff);transition:background .2s,border-color .2s}
+.pz-f{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+.pz-name{display:flex;flex-direction:column;gap:6px}.pz-name>span,.pz-col>span{font-size:12px;font-weight:500;color:var(--fg3)}
+.pz-name input{height:36px;padding:0 12px;border:1px solid var(--bs);border-radius:10px;font:inherit;font-size:14px;color:var(--fg1);background:var(--base)}
+.pz-name input:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.pz-col{display:flex;flex-direction:column;gap:8px}
+.pz-sw{display:flex;flex-wrap:wrap;gap:8px}
+.pz-c{position:relative;width:28px;height:28px;border-radius:50%;border:0;padding:0;background:transparent;cursor:pointer;display:grid;place-items:center}
+.pz-c i{position:absolute;inset:3px;border-radius:50%;background:var(--c);transition:inset .12s}
+.pz-c.on{box-shadow:0 0 0 2px var(--base),0 0 0 4px var(--c)}
+.pz-c.on i{inset:0}
+.pz-c svg{position:relative;color:#fff}
+.pz-c:hover i{inset:1px}
+.pz-c:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.pz-job{margin:0;color:var(--fg3)}
+/* filtering the templates */
+.bx-tqrow{display:flex;align-items:center;gap:4px;margin:0 4px 10px}
+.bx-tqrow .bx-tq{flex:1;margin:0}
+.bx-tqrow .xm .ibtn{position:relative}
+.bx-tf{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto;min-width:260px}
+.bx-tf-o{border:0;background:transparent;font:inherit;width:100%;text-align:left}
+.bx-tf-o span{flex:1;min-width:0}.bx-tf-o>svg:first-child{color:var(--fg3)}.bx-tf-o em{font-style:normal;font-size:12px;color:var(--fg3)}.bx-tf-o svg{color:var(--fg-accent)}
+.bx-tf-o.on{color:var(--fg-accent)}
+.bx-tfa{display:flex;align-items:center;gap:8px;margin:-2px 6px 10px}
+.bx-tfc{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 4px 0 10px;border-radius:100px;background:var(--accent-sub);color:var(--fg-accent);font-size:12px;font-weight:500}
+.bx-tfc button{width:18px;height:18px;border:0;border-radius:50%;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer}.bx-tfc button:hover{background:rgba(17,50,238,.12)}
+.bx-tfn{font-size:12px;color:var(--fg3)}
+/* View all skills and connectors */
+.bx-lib-t{align-self:flex-start}.bx-lib-t svg.up{transform:rotate(180deg)}
+.lib{border:1px solid var(--bs);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--base)}
+.lib-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lib-seg em{font-style:normal;font-size:12px;color:var(--fg3);margin-left:4px}
+.lib-q{flex:1;min-width:180px}
+.lib-l{list-style:none;margin:0;padding:0;max-height:280px;overflow:auto}
+.lib-r{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--bs)}
+.lib-r:last-child{border-bottom:0}
+.lib-ic{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--d5);color:var(--fg2)}
+.lib-t{flex:1;min-width:0;display:flex;flex-direction:column}.lib-t b{font-weight:500;color:var(--fg1)}.lib-t span{font-size:12px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the Agents column */
+.rc-body{flex:1;min-height:0;display:flex;gap:8px}
+.rc-body>.canvas{flex:1;min-width:0}
+.ag-cta{position:relative}
+.ag-cta.on{background:var(--accent-sub)}
+.ag-cta-b{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b3261e;color:#fff;font-size:11px;font-weight:600;display:inline-grid;place-items:center}
+.dk{flex:none;width:380px;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 4px 12px}
+.dk h2{margin:0;font-size:16px;font-weight:600;color:var(--fg1);outline:none}
+.dk-h{display:flex;align-items:center;gap:6px;height:40px;padding:0 4px 0 8px}
+.dk-card{display:flex;align-items:center;gap:12px;width:100%;padding:14px 14px;border:1px solid var(--bs);border-radius:14px;background:var(--base);font:inherit;text-align:left;color:inherit;cursor:pointer;transition:border-color .12s,box-shadow .12s}
+.dk-card:hover{border-color:var(--bst);box-shadow:0 2px 10px rgba(0,0,0,.04)}
+.dk-card:focus-visible,.dk-row:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dk-card>svg:last-child{flex:none;color:var(--fg3)}
+.dk-ic{flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--d5);color:var(--fg2)}
+.dk-ct{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.dk-ct b{font-weight:600;color:var(--fg1)}.dk-ct span{color:var(--fg2);line-height:1.45}.dk-ct .dk-ct-m{font-size:12px;color:var(--fg3)}
+.dk-card .pl-pill{flex:none}
+.dk-sec{margin:8px 8px 0;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3)}
+.dk-cards{display:flex;flex-direction:column;gap:8px}
+.dk-sum{margin:0 8px 4px;line-height:1.5;color:var(--fg2)}
+.dk-list{list-style:none;margin:0;padding:0}
+.dk-row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 8px;border:0;border-radius:10px;background:transparent;font:inherit;text-align:left;color:inherit;cursor:pointer}
+.dk-row:hover{background:var(--d5)}
+.dk-row-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.dk-row-t b{font-weight:500;color:var(--fg1)}.dk-row-t span{color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk-row em{flex:none;font-style:normal;font-size:12px;color:var(--fg3)}
+.dk-more{align-self:flex-start;margin-left:8px}
+.dk-empty{margin-top:24px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px 24px;border:1px dashed var(--bst);border-radius:16px;background:var(--base);text-align:center}
+.dk-empty-em{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;border:1px solid var(--bs);margin-bottom:4px}
+.dk-empty b{font-size:15px;color:var(--fg1)}.dk-empty span{color:var(--fg2);line-height:1.5}
+.dk-empty .btn{margin-top:8px}
+@media (max-width:1180px){.dk{width:320px}}
+/* Agent work view on the Claims page */
+.cl-tab svg.emblem{display:inline-block;vertical-align:-2px;margin-right:4px}
+.cl-agf{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.cl-agf-l{font-size:12px;color:var(--fg3);margin-right:2px}
+.cl-agf-c{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--bs);border-radius:100px;background:var(--base);font:inherit;font-size:13px;color:var(--fg2);cursor:pointer}
+.cl-agf-c:hover{border-color:var(--bst)}
+.cl-agf-c.on{background:var(--accent-sub);border-color:transparent;color:var(--fg-accent)}
+.cl-agf-c em{font-style:normal;font-size:12px;color:var(--fg3)}.cl-agf-c.on em{color:var(--fg-accent)}
+.cltbl .exp .ibtn svg{transition:transform .12s}.cltbl .exp .ibtn svg.rot{transform:rotate(-90deg)}
+.cl-agf{margin:0 0 10px 12px}
+/* the agent page */
+.adp-h{display:flex;align-items:center;gap:12px;padding:4px 4px 16px}
+.adp-em{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--bs);background:var(--base)}
+.adp-t{min-width:0;display:flex;flex-direction:column;gap:2px}
+.adp-tl{display:flex;align-items:center;gap:10px}.adp-tl h1{margin:0;font-size:20px;font-weight:600;color:var(--fg1)}
+.adp-d{color:var(--fg2);max-width:720px}
+.adp-menu{min-width:180px}.adp-menu .xm-ck{border:0;background:transparent;font:inherit;width:100%;text-align:left}.adp-menu .xm-ck.danger{color:#b3261e}
+.adp-setw{padding:8px 0 24px}
+.adp-set{margin:0 auto}
+.adp-kv{display:flex;flex-direction:column;gap:2px}.adp-kv span{font-size:12px;color:var(--fg3)}.adp-kv b{font-weight:500;color:var(--fg1);display:flex;align-items:center;gap:8px}
+.adp-sw{width:14px;height:14px;border-radius:50%;display:inline-block}
+.adp-lv{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;background:var(--accent-sub-h);border:1px solid var(--accent)}.adp-lv-n{font-size:11px;font-weight:500;color:var(--fg-accent)}.adp-lv b{font-size:14px;color:var(--fg1)}.adp-lv span:last-child{font-size:12px;color:var(--fg2)}
+.adp-instr p{margin:0 0 6px;line-height:1.55;color:var(--fg1)}
+.bx-split.one{grid-template-columns:minmax(0,1fr)}
+.onb-sc:not(:has(.onb-sc-b)) .onb-sc-h{border-bottom:0}
+.adp-h .btn,.agd .dth-r .btn,.adp-set .btn-ter{gap:6px}
+/* the agent page, after the project page layout: a title block, metrics, then tabs beside a fixed settings column */
+.adp-h{align-items:flex-start;padding:8px 4px 20px}
+.adp-tl h1{font-size:26px;letter-spacing:-.01em}
+.adp-d{margin:6px 0 0;font-size:14px;color:var(--fg2);max-width:760px}
+.adp-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+.adp-left{min-width:0}
+.adp-left .dth{padding-left:0}
+.agd .adp-left .dt-box{margin-left:0;margin-right:0}
+.agd .adp-left .rl-box{margin-left:0;margin-right:0}
+.adp-side{position:sticky;top:0;align-self:start}
+.adp-sc{border:1px solid var(--bs);border-radius:16px;background:var(--base);overflow:hidden}
+.adp-si{padding:14px 18px}
+.adp-si+.adp-si{border-top:1px solid var(--bs)}
+.adp-si-h{display:flex;align-items:center;gap:8px;min-height:28px}
+.adp-si-h h3{flex:1;min-width:0;margin:0;font-size:14px;font-weight:500;color:var(--fg2)}
+.adp-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:8px;background:var(--d5);font-size:12px;color:var(--fg2);white-space:nowrap}
+.adp-chip .adp-sw{width:10px;height:10px}
+.adp-pen{width:28px;height:28px}
+.adp-si-t{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--fg2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@media (max-width:1200px){.adp-grid{grid-template-columns:1fr}.adp-side{position:static}}
+.agd .adp-h{padding:8px 12px 20px}
+.agd .adp-grid{margin:16px 12px 12px}
+/* a suggested agent in the Agents column */
+.dk-offer{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid #c9d2fb;border-radius:14px;background:linear-gradient(180deg,#f5f7ff,#ffffff)}
+.dk-offer.done{border-color:#bfe3cf;background:linear-gradient(180deg,#f1faf5,#ffffff)}
+.dk-of-h{display:flex;align-items:center;gap:8px}.dk-of-h .ibtn{margin-left:auto;width:26px;height:26px}
+.dk-of-em{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--base);border:1px solid var(--bs)}
+.dk-of-k{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3)}
+.dk-of-t{font-size:15px;font-weight:600;color:var(--fg1)}
+.dk-offer p{margin:0;line-height:1.5;color:var(--fg2)}
+.dk-of-ck{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.dk-of-ck li{display:flex;align-items:center;gap:8px;color:var(--fg1)}.dk-of-ck svg{color:#2f9e44}
+.dk-of-ck.plain li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--fg-accent);margin:0 4px}
+.dk-of-pg{display:flex;flex-direction:column;gap:6px}.dk-of-pg span{font-size:12px;color:var(--fg3)}
+.dk-of-a{display:flex;align-items:center;gap:8px;margin-top:4px}
+/* Claims: micro interactions and motion, only when motion is welcome */
+@media (prefers-reduced-motion:no-preference){
+@keyframes mx-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes mx-fade{from{opacity:0}to{opacity:1}}
+@keyframes mx-open{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes mx-pop{0%{opacity:0;transform:scale(.55)}65%{opacity:1;transform:scale(1.14)}100%{transform:scale(1)}}
+@keyframes mx-done{0%{box-shadow:0 0 0 0 rgba(47,158,68,.35);border-color:rgba(47,158,68,.55)}100%{box-shadow:0 0 0 8px rgba(47,158,68,0)}}
+@keyframes mx-bar{from{opacity:0;transform:translate(-50%,16px) scale(.98)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes mx-toast{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes mx-pop-in{from{opacity:0;transform:scale(.97) translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes mx-shine{0%{background-position:130% 0}100%{background-position:-130% 0}}
+@keyframes mx-leave{0%{opacity:1;transform:none}100%{opacity:0;transform:translateX(28px)}}
+/* opening a claim */
+.clpage .myctx .mypanel{animation:mx-open .3s cubic-bezier(.2,.8,.2,1)}
+.clpage .mypanel .mp-l{animation:mx-fade .35s ease-out}
+.clpage .mypanel .st{animation:mx-rise .34s cubic-bezier(.2,.8,.2,1) both}
+.clpage .mypanel .st:nth-child(2){animation-delay:.07s}.clpage .mypanel .st:nth-child(3){animation-delay:.14s}
+/* accepting a step: the next one rises in, the done one flashes and its check pops */
+.st-active .st-card{animation:mx-rise .3s cubic-bezier(.2,.8,.2,1)}
+.st-card.done{animation:mx-done .9s ease-out}
+.st-card.done .st-slim svg{animation:mx-pop .42s cubic-bezier(.2,.8,.2,1)}
+.st-ok{animation:mx-rise .3s ease-out .08s both}
+/* rows that appear when a group opens, and a resolved claim sliding out */
+.clpage .clrow{animation:mx-fade .24s ease-out}
+.clpage .clrow.leaving td,.clpage .myctx.leaving td{animation:mx-leave .55s cubic-bezier(.4,0,.6,1) forwards;pointer-events:none}
+/* bars, popovers, filters and toasts ease in */
+.clpage .bulk,.bulk{animation:mx-bar .28s cubic-bezier(.2,.8,.2,1)}
+.toast{animation:mx-toast .26s cubic-bezier(.2,.8,.2,1)}
+.apo{animation:mx-pop-in .18s ease-out;transform-origin:top left}
+.cl-filter,.cl-agf{animation:mx-rise .22s ease-out}
+/* the agent at work, and results that are ready */
+.wtag.working{background-image:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.85) 50%,transparent 70%);background-size:250% 100%;background-repeat:no-repeat;animation:mx-shine 2.6s linear infinite}
+.wtag.ready{animation:mx-pop .38s cubic-bezier(.2,.8,.2,1)}
+/* small controls feel pressable */
+.cl-tab{transition:background-color .16s,color .16s}
+.cl-agf-c{transition:background-color .14s,border-color .14s,color .14s,transform .08s}.cl-agf-c:active{transform:scale(.96)}
+.clpage .cb{transition:background-color .12s,border-color .12s,box-shadow .12s,transform .1s}.clpage .cb:active{transform:scale(.88)}
+.clpage .btn{transition:background-color .14s,border-color .14s,box-shadow .14s,transform .08s}.clpage .btn:active:not(:disabled){transform:scale(.97)}
+.vbtn{transition:color .14s,background-color .14s,opacity .14s,transform .1s}.vbtn:active{transform:scale(.86)}.vbtn.on svg{animation:mx-pop .32s ease-out}
+.st-chip.st-more svg{transition:transform .18s}.st-chip.st-more svg.up{transform:rotate(180deg)}
+.mytbl .exp .ibtn svg,.cltbl .exp .ibtn svg{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.clpage .ibtn{transition:background-color .12s,transform .08s}.clpage .ibtn:active{transform:scale(.92)}
+}
+/* customize an agent from its detail in the Agents column */
+.dk-cz{border:1px solid var(--bs);border-radius:14px;background:var(--base);padding:4px 0;margin:0 0 4px}
+.dk-cz-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px 6px}.dk-cz-h b{font-weight:600;color:var(--fg1)}
+.dk-cz-r{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;width:100%;padding:8px 14px;border:0;border-top:1px solid var(--bs);background:transparent;font:inherit;text-align:left;color:inherit;cursor:pointer}
+.dk-cz-r:hover{background:var(--d5)}
+.dk-cz-r:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.dk-cz-l{grid-column:1;font-size:12px;color:var(--fg3)}
+.dk-cz-v{grid-column:1;color:var(--fg1);line-height:1.45}
+.dk-cz-r>svg{grid-column:2;grid-row:1 / span 2;color:var(--fg3)}
+/* bulk assign: agents first, one choice, create an agent */
+.apo.apo2{width:340px;max-height:460px}
+.apo-hd{padding:12px 14px 0}.apo-hd b{font-weight:600;color:var(--fg1)}
+.apo2 .apo-s{margin:10px 10px 6px}
+.apo2 .apo-s input{flex:1;min-width:0;border:0;background:transparent;font:inherit;color:var(--fg1);outline:none}
+.apo-sec{display:flex;align-items:center;gap:6px;padding:10px 14px 4px;font-size:12px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--fg3)}
+.apo2 .apo-row{width:100%;height:auto;min-height:44px;padding:6px 12px;border:0;background:transparent;font:inherit;text-align:left;color:inherit;border-radius:10px;margin:0 4px;width:calc(100% - 8px)}
+.apo2 .apo-row:hover:not(:disabled){background:var(--d5)}
+.apo2 .apo-row.on{background:var(--accent-sub)}
+.apo2 .apo-row.off{opacity:.5;cursor:not-allowed}
+.apo2 .apo-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.apo-em{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--bs);background:var(--base)}
+.apo-em.new{border-style:dashed;color:var(--fg-accent)}
+.apo-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.apo2 .apo-n{font-weight:500}
+.apo-m{font-size:12px;color:var(--fg3)}
+.apo-new .apo-n{color:var(--fg-accent)}.apo-new>svg{color:var(--fg3)}
+.apo-rd{flex:none;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--bst);display:grid;place-items:center}
+.apo-rd.on{border-color:var(--accent)}.apo-rd i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.apo-none.sm{padding:6px 14px;text-align:left}
+.apo-f{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--bs);background:var(--base)}
+.apo-f .btn.primary{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Permissions and the other settings cards */
+.pm-l{display:flex;flex-direction:column}
+.pm-r{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--bs)}.pm-r:last-child{border-bottom:0}
+.pm-t{flex:1;min-width:0;color:var(--fg1)}
+.pm-s{font-size:13px;color:var(--fg3)}.pm-s.on{color:var(--fg2)}
+.cf-opts{display:flex;flex-direction:column;gap:8px}
+.cf-o{display:flex;align-items:center;gap:10px;color:var(--fg1);cursor:pointer}
+.cf-o input[type=radio]{width:16px;height:16px;accent-color:var(--accent);margin:0}
+.cf-cks{display:flex;gap:20px;flex-wrap:wrap;padding-top:4px}
+.cf-auto{display:flex;align-items:center;gap:12px}
+.cf-sel{flex:1;min-width:0;height:36px;padding:0 10px;border:1px solid var(--bs);border-radius:10px;background:var(--base);font:inherit;color:var(--fg1)}
+/* the team, as stacked tiles inside the reply */
+.onb-done{max-width:680px}
+.onb-tl{display:flex;flex-direction:column;gap:8px;margin:4px 0 6px}
+.onb-t2{border:1px solid var(--bs);border-radius:12px;background:var(--base);padding:10px 12px;transition:opacity .15s,border-color .15s}
+.onb-t2.excl{opacity:.55}
+.onb-t2-r{display:flex;align-items:flex-start;gap:12px}
+.onb-t2-em{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--bs)}
+.onb-t2-x{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.onb-t2-x b{font-weight:600;color:var(--fg1)}.onb-t2-x span{color:var(--fg2);line-height:1.45}.onb-t2-x em{font-style:normal;font-size:12px;color:var(--fg3)}
+.onb-t2-r .btn{flex:none;gap:6px}
+.onb-t2-how{margin:4px 0 0 44px;font-size:13px;height:24px;padding:0 4px;gap:4px}.onb-t2-how svg.up{transform:rotate(180deg)}
+.onb-t2-more{margin:6px 0 2px 48px;padding-top:8px;border-top:1px solid var(--bs);color:var(--fg2);line-height:1.5}
+.onb-t2-more ol{margin:0 0 6px;padding-left:18px}.onb-t2-more p{margin:0 0 4px}
+.onb-t2.add{border-style:dashed;padding:0}
+.onb-t2-addh{display:flex;align-items:center;gap:8px;width:100%;padding:10px 12px;border:0;background:none;font:inherit;font-weight:500;color:var(--fg1);cursor:pointer;border-radius:12px}.onb-t2-addh:hover{background:var(--d5)}
+.onb-addl.one{grid-template-columns:1fr;padding:0 10px 10px}
+@media (prefers-reduced-motion:no-preference){.onb-t2{animation:onb-rise .38s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i, 0) * 70ms + 120ms)}}
+.cmsg.agent .onb-t2-more p,.cmsg.agent .onb-tl p{background:none;border:0;padding:0;border-radius:0;max-width:none}
+.onb-t2-more p{margin:0 0 4px}
+.cmsg.agent .onb-t2-more p,.onb-t2-more ol{font-size:13px;line-height:1.5;color:var(--fg2)}
+/* the setup conversation in the sidebar, under Agents */
+.snav-sub{list-style:none;margin:-4px 0 8px 22px;padding:0 0 0 10px;border-left:1px solid var(--bs)}
+.snav-th{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 8px;border:0;border-radius:var(--r-soft);background:transparent;font:inherit;font-size:13px;color:var(--fg2);cursor:pointer;text-align:left}
+.snav-th:hover{background:var(--d5)}
+.snav-th.on{background:var(--accent-sub);color:var(--fg-accent)}
+.snav-th span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the conversation sits in the middle, and the team reply fills its width */
+.hub.onb{margin-left:auto;margin-right:auto;max-width:880px;width:100%}
+.onb-thread{max-width:none}
+.onb-thread .cmsg.agent:has(.onb-done){max-width:none}
+.onb-thread .cmsg.agent .onb-done{max-width:none;flex:1;min-width:0}
+/* the team in the reply: one list, aligned rows */
+.onb-done{padding:16px 18px}
+.tm-h{display:flex;flex-direction:column;gap:2px;margin-bottom:12px}
+.cmsg.agent .tm-h .cmsg-t{margin:0}
+.tm-sub{font-size:13px;color:var(--fg3)}
+.tm-l{list-style:none;margin:0;padding:0;border:1px solid var(--bs);border-radius:12px;background:var(--base);overflow:hidden}
+.tm-r+.tm-r{border-top:1px solid var(--bs)}
+.tm-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto auto;align-items:center;column-gap:12px;padding:12px 14px}
+.tm-r.excl .tm-em,.tm-r.excl .tm-x{opacity:.5}
+.tm-em{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--bs);background:var(--base)}
+.tm-em.add{border-style:dashed;color:var(--fg-accent);width:28px;height:28px}
+.tm-x{min-width:0;display:flex;flex-direction:column;gap:1px}
+.tm-x b{font-weight:600;color:var(--fg1)}
+.tm-job{color:var(--fg2);font-size:13px;line-height:1.4}
+.tm-run{display:flex;align-items:center;gap:5px;margin-top:2px;font-size:12px;color:var(--fg3)}
+.tm-how{font-size:13px;height:28px;padding:0 6px;gap:4px;white-space:nowrap}.tm-how svg{transition:transform .15s}.tm-how svg.up{transform:rotate(180deg)}
+.tm-sw{display:flex;align-items:center}
+.tm-d{display:grid;gap:8px;margin:0 14px 12px 62px;padding:10px 12px;border-radius:10px;background:#f6f7f9;font-size:13px;color:var(--fg2);line-height:1.5}
+.tm-d>div{display:flex;flex-direction:column;gap:2px}
+.tm-dl{font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--fg3)}
+.tm-d ol{margin:0;padding-left:18px}
+.tm-addh{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;border:0;background:transparent;font:inherit;font-weight:500;color:var(--fg-accent);cursor:pointer;text-align:left}
+.tm-addh:hover{background:var(--d5)}.tm-addh>svg:last-child{margin-left:auto;color:var(--fg3);transition:transform .15s}.tm-addh>svg.up{transform:rotate(180deg)}
+.tm-more{list-style:none;margin:0;padding:0 14px 10px}
+.tm-more li{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:8px 0;border-top:1px solid var(--bs)}
+.tm-more .btn{gap:6px}
+.tm-f{margin:12px 0 0;font-size:13px;color:var(--fg2)}.tm-f b{color:var(--fg1);font-weight:600}
+.cmsg.agent .onb-done .tm-f,.cmsg.agent .onb-done .tm-h p{background:none;border:0;padding:0}
+.onb-done .cmsg-acts{margin-top:12px;padding-top:12px;border-top:1px solid var(--bs)}
+@media (prefers-reduced-motion:no-preference){.tm-r{animation:onb-rise .36s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i, 0) * 60ms + 100ms)}.tm-d{animation:onb-rise .25s ease-out}}
+@media (max-width:760px){.tm-row{grid-template-columns:36px minmax(0,1fr) auto}.tm-how{grid-column:2;justify-self:start;padding-left:0}.tm-d{margin-left:14px}}
 .am-b .ext-sec{margin-bottom:6px}.am-b .ext-gh{margin-top:6px}
 .am-b .hx-item:last-child{border-bottom:0}
 .am-s{display:flex;align-items:center;gap:8px;height:32px;margin:0 20px 8px;padding:0 10px;border-radius:8px;background:var(--d5);color:var(--fg1)}

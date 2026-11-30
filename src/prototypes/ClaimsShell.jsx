@@ -1005,17 +1005,29 @@ function NavGroup({ group, open, onToggle, page, onGo, chats, onNewChat }) {
   );
 }
 
-function ImpersonationCard({ onStop }) {
+function ImpersonationCard({ onStop, demo }) {
+  const sel = (label, value, onChange, opts) => (
+    <label className="imp-as"><span>{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={"Demo: " + label.toLowerCase()}>{opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      <ChevronDown size={12} aria-hidden="true" />
+    </label>
+  );
   return (
     <div className="imp">
       <div className="imp-t"><Users size={16} /><span>Slate</span></div>
       <div className="imp-s">ID: 153271 &bull; GLD: Jun 2, 2026</div>
       <button className="link" onClick={onStop}>Stop Impersonating</button>
+      {demo && !demo.hidden && (
+        <div className="imp-demo" role="group" aria-label="Demo controls">
+          {sel("View as", demo.persona, demo.onPersona, [["biller", "Biller"], ["manager", "Billing manager"]])}
+          {demo.showData && sel("Data", demo.data, demo.onData, [["live", "Live data"], ["loading", "Loading"], ["empty", "Empty"], ["clear", "All clear"], ["error", "Error"]])}
+        </div>
+      )}
     </div>
   );
 }
 
-function SideNav({ page, onGo, notify, agents, readyCounts, chats, onNewChat }) {
+function SideNav({ page, onGo, notify, agents, readyCounts, chats, onNewChat, demo }) {
   const groups = [{ id: "agents", label: "Agents", icon: AgentsIcon, items: [{ l: "Home", page: "agents", icon: Home }, { l: "Tools", page: "skills", icon: Zap }, { l: "Documents", page: "documents", icon: FileText }, { l: "Chats", page: "chats", kind: "chats" }] }, ...NAV];
   const [open, setOpen] = useState({ agents: true, ehr: true, insights: true, daily: true, utilities: true, admin: true });
   return (
@@ -1026,7 +1038,7 @@ function SideNav({ page, onGo, notify, agents, readyCounts, chats, onNewChat }) 
           <NavGroup key={g.id} group={g} open={open[g.id]} onToggle={() => setOpen({ ...open, [g.id]: !open[g.id] })} page={page} onGo={onGo} chats={chats} onNewChat={onNewChat} />
         ))}
       </div>
-      <ImpersonationCard onStop={notify} />
+      <ImpersonationCard onStop={notify} demo={demo} />
       <div className="sfoot">
         <span className="avatar">LR</span>
         <button className="icon" aria-label="Settings" onClick={notify}><Settings size={16} /></button>
@@ -1513,7 +1525,7 @@ function MyClaimsTable({ state, groups, sel, onToggle, onToggleGroup, onToggleAl
             const gSel = g.rows.filter((r) => sel.has(r.id)).length;
             return (
               <React.Fragment key={g.key}>
-                {gi > 0 && <tr className="grpgap" aria-hidden="true"><td colSpan={COLS.length + 3} /></tr>}
+                {gi > 0 && (isOpen || !!gOpen[groups[gi - 1].key]) && <tr className="grpgap" aria-hidden="true"><td colSpan={COLS.length + 3} /></tr>} {/* space only around an open group, so collapsed groups read as one list */}
                 <tr className={"clgrp" + (isOpen ? " open" : "")}>
                   <td className="exp"><button className="ibtn" aria-label={isOpen ? "Collapse group" : "Expand group"} aria-expanded={isOpen} onClick={() => onToggleGroupOpen(g.key)}><ChevronDown size={18} className={isOpen ? "" : "rot"} /></button></td>
                   <td className="sel"><Cb label={"Select all in " + g.status} checked={gSel === g.rows.length} indeterminate={gSel > 0 && gSel < g.rows.length} onChange={() => onToggleGroup(g)} /></td>
@@ -1597,7 +1609,7 @@ function DemoSwitch({ value, onChange }) {
   );
 }
 
-function ClaimsPage({ notify, claims, agents, assign, review, editProposal, sendChat, intent, clearIntent, goAgent, myStep, onMyStep, myGone, onMyGone, onFullDenialsDone }) {
+function ClaimsPage({ notify, claims, agents, assign, review, editProposal, sendChat, intent, clearIntent, goAgent, myStep, onMyStep, myGone, onMyGone, onFullDenialsDone, demo = "live" }) {
   const assignees = [...AGENTS, ...agents.map(toAssignee)];
   const dir = Object.fromEntries(assignees.map((a) => [a.id, a]));
   const [tab, setTab] = useState("mine"); /* My Claims is the default tab */
@@ -1605,7 +1617,6 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
   const [fAssignee, setFAssignee] = useState(null);
   const [sel, setSel] = useState(() => new Set());
   const [open, setOpen] = useState({});
-  const [demo, setDemo] = useState("live");
   const [busy, setBusy] = useState(true);
   const [pop, setPop] = useState(null); /* { anchor, ids, bulk } */
   const [card, setCard] = useState(null); /* { anchor, claim } */
@@ -1753,7 +1764,7 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
         onOpen={() => { setCard(null); goAgent(card.claim.assignee); }}
         onChange={(e) => { const c = card; setCard(null); setPop({ anchor: { ...c.anchor, above: false }, ids: [c.claim.id], bulk: false }); }} />}
       {panelClaim && <ClaimPanel claim={panelClaim} dir={dir} onClose={() => setPanelId(null)} onReview={review} onEdit={editProposal} onChat={sendChat} goAgent={goAgent} />}
-      {!present && <DemoSwitch value={demo} onChange={setDemo} />}
+
     </div>
   );
 }
@@ -2670,6 +2681,7 @@ export default function App() {
   /* demo control: view as a biller or a billing manager. ?role=manager starts as a manager, Shift+M switches, ?present or Shift+P hides the control */
   const [persona, setPersona] = useState(() => (/[?&]role=manager/.test(window.location.search) ? "manager" : "biller"));
   const [hidePersona, setHidePersona] = useState(() => /[?&]present(=|&|$)/.test(window.location.search));
+  const [demoData, setDemoData] = useState("live"); /* the Claims page: live data, loading, empty, all clear or error */
   useEffect(() => {
     const h = (e) => { const tg = e.target; if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable))) return; const k = e.key.toLowerCase(); if (k === "p") setHidePersona((v) => !v); else if (k === "m") setPersona((v) => (v === "manager" ? "biller" : "manager")); };
     window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
@@ -2833,11 +2845,11 @@ export default function App() {
       <style>{CSS}</style>
       <AgentGradient />
       <div className={"shell" + (navOff ? " navoff" : "")}>
-        <SideNav page={page} onGo={go} notify={notify} agents={agents} readyCounts={readyCounts} chats={chats} onNewChat={() => setPage("chat:new")} />
+        <SideNav demo={{ persona, onPersona: setPersona, data: demoData, onData: setDemoData, showData: page === "claims", hidden: hidePersona }} page={page} onGo={go} notify={notify} agents={agents} readyCounts={readyCounts} chats={chats} onNewChat={() => setPage("chat:new")} />
         <div className="rightcol">
           <TopBar navOff={navOff} onToggleNav={() => setNavOff(!navOff)} crumb={crumb} notify={notify} />
           <main className="canvas">
-            {page === "claims" && <ClaimsPage notify={notify} claims={claims} agents={agents} assign={assign} review={review} editProposal={editProposal} sendChat={sendChat} myStep={myStep} onMyStep={(id, n) => setMyStep((p) => ({ ...p, [id]: n }))} myGone={myGone} onFullDenialsDone={onFullDenialsDone} onMyGone={(id) => setMyGone((p) => (p.includes(id) ? p : [...p, id]))} intent={intent} clearIntent={() => setIntent(null)} goAgent={(id) => setPage("agent:" + id)} />}
+            {page === "claims" && <ClaimsPage demo={demoData} notify={notify} claims={claims} agents={agents} assign={assign} review={review} editProposal={editProposal} sendChat={sendChat} myStep={myStep} onMyStep={(id, n) => setMyStep((p) => ({ ...p, [id]: n }))} myGone={myGone} onFullDenialsDone={onFullDenialsDone} onMyGone={(id) => setMyGone((p) => (p.includes(id) ? p : [...p, id]))} intent={intent} clearIntent={() => setIntent(null)} goAgent={(id) => setPage("agent:" + id)} />}
             {agent && <AgentPage key={agent.id} thread={chats.find((c) => c.agentId === agent.id && c.setup)} onThreadSend={sendChatMsg} onThreadAction={threadAction} skills={skillsFor(agent)} pickSkills={availableSkills} onManageSkills={() => goTools("skills")} agent={agent} claims={claims} activity={activity} onUpdate={(patch) => update(agent.id, patch)} onRule={(r) => setRule(agent, r)} onApprove={(ids) => review(ids, "approved")} onReview={review} onEdit={editProposal} onChat={sendChat} dir={dir} goClaims={goClaims} notify={notify} />}
             {page === "agents" && <HubPage persona={persona} myGone={myGone} onOpenClaims={() => setPage("claims")} onAddTemplate={addFromTemplate} agents={agents} claims={claims} activity={activity} onOpen={(a) => setPage("agent:" + a.id)} onNew={() => setAddOpen("add")} onShowAll={() => goTools("templates")} onPause={togglePause} onDelete={removeAgent} />}
             {page === "skills" && <SkillsPage key={"tools" + toolsKey} initialTab={toolsTab} onUseTemplate={addFromTemplate} onDescribe={() => setPage("agent:new")} agents={agents} notify={notify} mine={mySkills} added={addedExt} onAddSkill={addSkill} onAddExisting={(id) => setAddedExt((p) => (p.includes(id) ? p : [...p, id]))} />}
@@ -2848,7 +2860,6 @@ export default function App() {
           </main>
         </div>
       </div>
-      {!hidePersona && <PersonaSwitch value={persona} onChange={setPersona} />}
       {addOpen && <AddAgentModal mode={addOpen} templates={athelasTemplates()} onAdd={(t) => { setAddOpen(false); addFromTemplate(t); }} onDescribe={() => { setAddOpen(false); setPage("agent:new"); }} onClose={() => setAddOpen(false)} />}
       {offer && <AgentOffer offer={offer} progress={offerProgress} onBuild={buildFromOffer} onLater={laterOffer} onView={() => { const id = offer.agentId; setOffer(null); setPage("agent:" + id); }} />}
       {msg && !offer && <div className="toast" role="status">{msg}</div>}
@@ -3757,4 +3768,12 @@ button.st-more{cursor:pointer}button.st-more:hover{background:var(--d10)}
 .am-b .hx-item:last-child{border-bottom:0}
 .am-s{display:flex;align-items:center;gap:8px;height:32px;margin:0 20px 8px;padding:0 10px;border-radius:8px;background:var(--d5);color:var(--fg1)}
 .am-s input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;color:var(--fg1)}.am-s input::placeholder{color:var(--fg3)}.am-s:focus-within{box-shadow:0 0 0 2px var(--accent)}
+/* demo controls inside the impersonation card: small and quiet */
+.imp-demo{display:flex;flex-direction:column;gap:2px;margin-top:4px;padding-top:6px;border-top:1px solid rgba(17,50,238,.12);font-size:12px;color:var(--fg3)}
+.imp-as{position:relative;display:flex;align-items:center;gap:4px;min-width:0}
+.imp-as>span{flex:none;min-width:48px}
+.imp-as select{appearance:none;-webkit-appearance:none;min-width:0;flex:1;height:22px;padding:0 16px 0 4px;border:0;border-radius:6px;background:transparent;font:inherit;font-size:12px;color:var(--fg2);cursor:pointer}
+.imp-as select:hover{background:rgba(255,255,255,.5)}
+.imp-as select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.imp-as svg{position:absolute;right:4px;pointer-events:none;color:var(--fg3)}
 `;
