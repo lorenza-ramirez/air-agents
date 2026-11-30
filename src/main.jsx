@@ -1,11 +1,12 @@
 import React, { Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 
-/* Pick a version with ?v= in the address. Each one loads on its own.
-   3: Home with one agent per row (default)
-   2: Home with Top agents and Live activity in two columns
-   1: Home with the agent cards and Live activity below
-   claims: the Claims prototype the others started from */
+/* The latest prototype (Home 3) answers these addresses:
+     /onboarding  the onboarding landing (also /)
+     /claims      the Claims page, agents not set up, no onboarding first
+     /hub         the Hub, agents already set up
+   Older versions are still there with ?v= in the address:
+     ?v=2, ?v=1, and ?v=claims for the Claims prototype the others started from */
 const VERSIONS = {
   "3": () => import("./prototypes/Home3.jsx"),
   "2": () => import("./prototypes/Home2.jsx"),
