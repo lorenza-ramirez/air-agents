@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from "re
 import {
   ShieldPlus, Lightbulb, Calendar, Wrench, BookOpen, ChevronDown, ChevronsDownUp, Bell, Search, Mic, Sparkles,
   Settings, CircleHelp, Users, Ban, Repeat1, Circle, CircleCheck, UserPlus, Split, FilePlus, ListX,
-  X, Command, Info, SearchX, Plus, ClipboardCheck, FileText, Pencil, ShieldCheck, ArrowUp, MailOpen, Wallet, CircleSlash, FileX, Gavel, RefreshCw, LayoutGrid, Trash2, Pause, Play, Zap, Clock, ArrowLeft, ThumbsUp, ThumbsDown, ExternalLink, Check, CircleAlert, ListChecks, HeartPulse, Code, Home, MessageSquare, ListFilter, ArrowUpDown, Plug, MoreHorizontal, Send, Stethoscope, Mail, ChevronLeft, ChevronRight, ArrowRight, Lock, PanelRightOpen, PanelRightClose, Maximize2, Minimize2, Gauge, Power, AlertTriangle, RotateCcw, Inbox, Copy,
+  X, Command, Info, SearchX, Plus, ClipboardCheck, FileText, Pencil, ShieldCheck, ArrowUp, MailOpen, Wallet, CircleSlash, FileX, Gavel, RefreshCw, LayoutGrid, Trash2, Pause, Play, Zap, Clock, ArrowLeft, ThumbsUp, ThumbsDown, ExternalLink, Check, CircleAlert, ListChecks, HeartPulse, Code, Home, MessageSquare, ListFilter, ArrowUpDown, Plug, MoreHorizontal, Send, Stethoscope, Mail, ChevronLeft, ChevronRight, ArrowRight, Lock, PanelRightOpen, PanelRightClose, Maximize2, Minimize2, Gauge, Power, AlertTriangle, RotateCcw, CalendarDays, SlidersHorizontal, Activity, ClipboardList, LayoutDashboard, TrendingUp, Landmark, BarChart3, ScrollText, Headphones, Receipt, Banknote, UserRound, History, Database, CalendarPlus, CalendarCheck, Bot, FileBarChart, FileSpreadsheet, FileSearch, Inbox, Copy,
 } from "lucide-react";
 
 /* ============================================================
@@ -381,7 +381,7 @@ const newWork = (c, agentId, readyAt) => ({ agentId, type: agentId === "daily-pl
 
 /* Assigns claims to a person, a queue or an agent. Assigning to an agent starts a piece of work on each claim. */
 function doAssign(claims, ids, assigneeId, o = {}) {
-  const { auto = false, agentIds = [], now = Date.now(), instant = 0, backdate = false, reason = "Assigned by a person" } = o;
+  const { auto = false, agentIds = [], now = Date.now(), instant = 0, backdate = false, reason = "Assigned by a person", owner = null } = o;
   const toAgent = !!assigneeId && agentIds.includes(assigneeId);
   const events = []; let k = 0;
   const next = claims.map((c) => {
@@ -394,7 +394,7 @@ function doAssign(claims, ids, assigneeId, o = {}) {
       events.push({ id: c.id + "-a-" + t0, agentId: assigneeId, claimId: c.id, t: t0, text: reason });
       events.push({ id: c.id + "-s-" + t0, agentId: assigneeId, claimId: c.id, t: t0 + 1000, text: "Started " + work.type.toLowerCase() });
     }
-    return { ...c, assignee: assigneeId, auto: toAgent ? auto : false, work };
+    return { ...c, assignee: assigneeId, auto: toAgent ? auto : false, work, owner: toAgent ? owner : null }; /* owner: the person who handed the claim to an agent, so it stays in their My Claims */
   });
   return { claims: next, events };
 }
@@ -1102,6 +1102,58 @@ function ImpersonationCard({ onStop, demo }) {
   );
 }
 
+/* The collapsed sidebar: an icon rail, one icon per place, grouped by section */
+const RAIL_ICONS = {
+  Calendar: CalendarDays, Patients: Users, Inbox: Inbox, Preferences: SlidersHorizontal, Interventions: Activity, Orders: ClipboardList,
+  Overview: Home, Dashboards: LayoutDashboard, "Performance Analysis": TrendingUp, "Revenue Analysis": Landmark, "Denials Analysis": BarChart3,
+  "A/R Report": FileBarChart, "EHR Reports": FileSpreadsheet, "My Reports": FileText, "AI Report Builder": Sparkles,
+  Onboarding: CalendarCheck, "Appointments (New)": CalendarPlus, "Prior Authorizations": ShieldCheck, "Call Center": Headphones,
+  "Agents Center": Bot, Claims: Receipt, "Claim Details": FileSearch, Remittances: Banknote, "Patient Responsibility": UserRound,
+  "Posting Tool": ScrollText, "EOB Creation": FileText, "Remittances (Old)": History, "Practice Data": Database,
+};
+function IconRail({ page, onGo, notify, setup, convo, onExpand }) {
+  const [tip, setTip] = useState(null); /* the name of the icon you point at or focus */
+  const show = (e) => { const el = e.currentTarget, r = el.getBoundingClientRect(); setTip({ text: el.getAttribute("data-tip"), top: r.top + r.height / 2 }); };
+  const hide = () => setTip(null);
+  const tipProps = { onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide };
+  const go = (it) => (it.onClick ? it.onClick() : it.page ? onGo(it) : notify());
+  const btn = (it, key) => { const I = it.icon || RAIL_ICONS[it.l] || FileText, on = it.on !== undefined ? !!it.on : !!it.page && it.page === page; return (
+    <li key={key || it.l}><button className={"rail-i" + (on ? " on" : "")} aria-current={on ? "page" : undefined} aria-label={it.l + (it.badge ? ", " + it.badge + " open" : "")} data-tip={it.l} {...tipProps} onClick={() => { hide(); go(it); }}>
+      <I size={18} aria-hidden="true" />{it.dot && <i className={"rail-dot " + it.dot} aria-hidden="true" />}{it.badge && <span className="rail-badge" aria-hidden="true">{it.badge}</span>}
+    </button></li>
+  ); };
+  const top = [{ l: "Home", page: "home", icon: Home }, { l: "Tasks", icon: CircleCheck, badge: 13 }, { l: "Inbox", icon: Inbox }, ...(setup ? [] : [{ l: "Agents", page: "onboarding", icon: AgentsIcon }])];
+  const agents = setup ? [{ id: "agents", label: "Agents", icon: AgentsIcon, items: [{ l: "Hub", page: "agents", icon: LayoutGrid }, { l: "Tools", page: "skills", icon: Zap }, { l: "Documents", page: "documents", icon: FileText }, { l: "Threads", page: "chats", icon: MessageSquare }] }] : [];
+  return (
+    <nav className="rail" aria-label="Main">
+      <button className="rail-logo" aria-label="Show the full navigation" data-tip="Show navigation" {...tipProps} onClick={() => { hide(); onExpand(); }}><AirLogoMark /></button>
+      <div className="rail-scroll">
+        <ul>{top.map((it) => btn(it))}{!setup && convo && btn({ l: convo.label, icon: MessageSquare, onClick: convo.onOpen, on: convo.on }, "convo")}</ul>
+        {[...agents, ...NAV].map((g) => { const G = g.icon; return (
+          <div key={g.id} className="rail-g" role="group" aria-label={g.label}>
+            <span className="rail-div" aria-hidden="true" />
+            <span className="rail-gh" data-tip={g.label} onMouseEnter={show} onMouseLeave={hide} aria-hidden="true"><G size={18} /></span>
+            <ul>{g.items.map((it) => btn(it, g.id + it.l))}</ul>
+          </div>
+        ); })}
+      </div>
+      <div className="rail-foot">
+        <button className="rail-i imp" aria-label="Slate impersonation, show the full navigation" data-tip="Slate, show the full navigation" {...tipProps} onClick={() => { hide(); onExpand(); }}><Users size={16} aria-hidden="true" /></button>
+        <span className="avatar">LR</span>
+      </div>
+      {tip && <span className="rail-tip" role="tooltip" style={{ top: tip.top }}>{tip.text}</span>}
+    </nav>
+  );
+}
+/* the Air mark alone, from the same vector as the logo */
+function AirLogoMark() {
+  return (
+    <svg width="28" height="28" viewBox="0 5 30 30" fill="currentColor" aria-hidden="true">
+      <path fillRule="evenodd" clipRule="evenodd" d="M16.8243 14.7113C16.8243 16.2469 18.0572 17.4918 19.5781 17.4918H24.1036C25.4444 17.4918 26.5314 18.5894 26.5314 19.9433C26.5314 21.2972 25.4444 22.3947 24.1036 22.3947H22.8431C16.0856 22.3947 10.6077 16.8634 10.6077 10.0401C10.6077 8.3611 11.9556 7 13.6184 7L13.716 7C15.4327 7 16.8243 8.40521 16.8243 10.1386V14.7113Z" />
+      <path fillRule="evenodd" clipRule="evenodd" d="M11.1671 25.2887C11.1671 23.7531 9.93423 22.5082 8.41337 22.5082H3.8878C2.54696 22.5082 1.46 21.4106 1.46 20.0567C1.46 18.7028 2.54696 17.6053 3.8878 17.6053H5.14836C11.9058 17.6053 17.3837 23.1366 17.3837 29.9599C17.3837 31.6389 16.0358 33 14.373 33H14.2754C12.5587 33 11.1671 31.5948 11.1671 29.8614V25.2887Z" />
+    </svg>
+  );
+}
 function SideNav({ page, onGo, notify, agents, readyCounts, chats, onNewChat, setup = true, demo, convo }) {
   /* Home, Tasks and Inbox sit on top. Agents is a group once the agents are set up (Hub, Tools, Documents, Threads), and a single entry before */
   const agentsGroup = { id: "agents", label: "Agents", icon: AgentsIcon, items: [{ l: "Hub", page: "agents", icon: LayoutGrid }, { l: "Tools", page: "skills", icon: Zap }, { l: "Documents", page: "documents", icon: FileText }, { l: "Chats", page: "chats", kind: "chats" }] };
@@ -1541,7 +1593,58 @@ function AllClear({ claims, goneIds, onWorkable }) {
   );
 }
 
-function MyClaimsTable({ leaving, state, groups, sel, onToggle, onToggleGroup, onToggleAll, dir, gOpen, onToggleGroupOpen, open, onToggleOpen, step, onAccept, votes, onVote, onAssignClick, notify, allDone, claims, goneIds, onWorkable, onRetry, onTableKey }) {
+/* ---------- My Claims: the expansion of a claim an agent works. What it did, where the claim is, and what is left for you. ---------- */
+function AgentWorkPanel({ c, agent, brief, events, onDecide, notify, goAgent }) {
+  const w = c.work, name = agent.name.replace(" (you)", "");
+  const where = w.state === "working"
+    ? "Still in " + c.status + ". " + name + " is preparing a fix. Nothing has been sent to " + tcase(c.payer) + "."
+    : "Still in " + c.status + ". " + name + " prepared a fix and it is waiting for your approval. Nothing has been sent to " + tcase(c.payer) + ".";
+  return (
+    <div className="mypanel awp" id={"panel-" + c.id} tabIndex={-1} role="region" aria-label={"Claim " + c.id + " details"}>
+      <div className="mp-l">
+        <h3>What {name} did</h3>
+        {events.length > 0 && <ul className="aw-log">{events.map((e) => <li key={e.id}><span>{e.text}</span><small>{agoText(e.t)}</small></li>)}</ul>}
+        {w.state !== "working" && w.finding && <p className="aw-find">{w.finding}</p>}
+        <h3>Where the claim is now</h3>
+        <p>{where}</p>
+        <button className="link aw-open" onClick={() => goAgent && goAgent(w.agentId)}>Open {name}</button>
+      </div>
+      <div className="mp-r" aria-label="What you need to do">
+        {w.state === "working" ? (
+          <div className="st st-waiting">
+            <span className="st-emb"><AgentEmblem size={20} animate /></span>
+            <div className="st-body">
+              <div className="st-t">Nothing for you to do yet</div>
+              <div className="st-card slim"><span className="st-slim"><Clock size={16} />{name} is working. You will be asked to review the fix here when it is ready.</span></div>
+            </div>
+          </div>
+        ) : (
+          <div className="st st-active">
+            <span className="st-emb"><AgentEmblem size={20} animate={false} /></span>
+            <div className="st-body">
+              <div className="st-t">Review {name}'s fix</div>
+              <div className="st-card">
+                {brief.actions.map((a, i) => (
+                  <div key={i} className="aw-act">
+                    <p>{segs(a.body, notify)}</p>
+                    <div className="st-chg"><span>What will change:</span>{a.chips.map(([l, f, t], j) => <span key={j} className="st-chip">{l}: <s>{f}</s> &rarr; {t}</span>)}</div>
+                  </div>
+                ))}
+                {w.sources && w.sources.length > 0 && <div className="cp-src"><span className="muted">Sources</span>{w.sources.map((x) => <span key={x} className="chip">{x}</span>)}</div>}
+                <div className="st-foot"><span /><div className="st-acts">
+                  <button className="btn" onClick={() => onDecide(c, "rejected")}>Reject</button>
+                  <button className="btn primary" onClick={() => onDecide(c, "approved")}>Approve</button>
+                </div></div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MyClaimsTable({ activity = [], onDecide, goAgent, leaving, state, groups, sel, onToggle, onToggleGroup, onToggleAll, dir, gOpen, onToggleGroupOpen, open, onToggleOpen, step, onAccept, votes, onVote, onAssignClick, notify, allDone, claims, goneIds, onWorkable, onRetry, onTableKey }) {
   if (state === "clear" || (state === "empty" && allDone)) return <AllClear claims={claims} goneIds={goneIds} onWorkable={onWorkable} />;
   const rows = groups.flatMap((g) => g.rows);
   const nSel = rows.filter((r) => sel.has(r.id)).length;
@@ -1549,7 +1652,7 @@ function MyClaimsTable({ leaving, state, groups, sel, onToggle, onToggleGroup, o
     const isOpen = !!open[r.id], b = isOpen ? claimBrief(r) : null, st = step[r.id] || 0;
     return (
       <React.Fragment key={r.id}>
-        <tr className={"clrow" + (sel.has(r.id) ? " picked" : "") + (leaving && leaving.has(r.id) ? " leaving" : "")}>
+        <tr className={"clrow" + (isOpen ? " open" : "") + (sel.has(r.id) ? " picked" : "") + (leaving && leaving.has(r.id) ? " leaving" : "")}>
           <td className="exp stripe"><button className="ibtn" aria-label={isOpen ? "Collapse claim " + r.id : "Expand claim " + r.id} aria-expanded={isOpen} onClick={(e) => onToggleOpen(r.id, e.detail === 0)}><ChevronDown size={18} className={isOpen ? "" : "rot"} /></button></td>
           <td className="sel"><Cb label={"Select " + r.id} checked={sel.has(r.id)} onChange={() => onToggle(r.id)} /></td>
           <td>{r.id}</td>
@@ -1565,6 +1668,7 @@ function MyClaimsTable({ leaving, state, groups, sel, onToggle, onToggleGroup, o
         {isOpen && (
           <tr className={"myctx" + (leaving && leaving.has(r.id) ? " leaving" : "")}>
             <td colSpan={COLS.length + 3}>
+              {r.work && dir[r.work.agentId] ? <AgentWorkPanel c={r} agent={dir[r.work.agentId]} brief={b} events={activity.filter((e) => e.claimId === r.id).sort((x, y) => x.t - y.t)} onDecide={onDecide} notify={notify} goAgent={goAgent} /> : (
               <div className="mypanel" id={"panel-" + r.id} tabIndex={-1} role="region" aria-label={"Claim " + r.id + " details"}>
                 <div className="mp-l">
                   <h3>Where things stand</h3><p>{segs(b.stand, notify)}</p>
@@ -1577,7 +1681,7 @@ function MyClaimsTable({ leaving, state, groups, sel, onToggle, onToggleGroup, o
                       onAccept={(kb) => onAccept(r, i, a, kb)} />
                   ))}
                 </div>
-              </div>
+              </div>)}
             </td>
           </tr>
         )}
@@ -1715,15 +1819,21 @@ function DemoSwitch({ value, onChange }) {
   );
 }
 
-function ClaimsPage({ notify, claims, agents, assign, review, editProposal, sendChat, intent, clearIntent, goAgent, myStep, onMyStep, myGone, onMyGone, onFullDenialsDone, agentViews = [], jump, onCreateAgent, initialTab, onTabChange }) {
+function ClaimsPage({ activity = [], notify, claims, agents, assign, review, editProposal, sendChat, intent, clearIntent, goAgent, myStep, onMyStep, myGone, onMyGone, onFullDenialsDone, agentViews = [], jump, onCreateAgent, initialTab, onTabChange }) {
   const assignees = [...AGENTS, ...agents.map(toAssignee)];
   const dir = Object.fromEntries(assignees.map((a) => [a.id, a]));
   const [tab, setTab] = useState(() => initialTab || "mine"); /* My Claims is the default tab; coming back keeps the view you left */
   useEffect(() => { if (onTabChange) onTabChange(tab); }, [tab]);
   const [agentF, setAgentF] = useState(null); /* Agent work: all agents, or one */
   const [leaving, setLeaving] = useState(() => new Set()); /* claims sliding out after their last step */
-  useEffect(() => { if (jump) { setTab("agents"); setAgentF(jump.agentId || null); setOpen(Object.fromEntries(GROUPS.map((g) => [g.key, true]))); } }, [jump && jump.n]); /* the agent's claims show at once */
-  useEffect(() => { if (tab === "agents" && !agentViews.length) setTab("mine"); }, [agentViews.length]);
+  const isMine = (c) => c.assignee === ME || (c.owner === ME && !!c.work && agentViews.some((a) => a.id === c.work.agentId)); /* yours, or handed by you to an agent that is set up */
+  const jumped = useRef(null);
+  useEffect(() => {
+    if (!jump || jumped.current === jump.n) return; jumped.current = jump.n;
+    const mine = claims.filter((c) => isMine(c) && c.work && c.work.agentId === jump.agentId && !myGone.includes(c.id));
+    if (mine.length) { setTab("mine"); const c = mine[0]; setMyOpen({ [c.group]: true }); setRowOpen((o) => ({ ...o, [c.id]: true })); }
+    else { setTab("workable"); setFAssignee(jump.agentId ? [jump.agentId] : null); setFiltersOpen(true); setOpen(Object.fromEntries(GROUPS.map((g) => [g.key, true]))); }
+  }, [jump && jump.n]); /* an agent's claims: in My Claims when you handed them over, otherwise Workable Claims filtered to that agent */
   const byAgent = (c, id) => !!(c.work && agentViews.some((a) => a.id === c.work.agentId) && (!id || c.work.agentId === id));
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [fAssignee, setFAssignee] = useState(null);
@@ -1758,17 +1868,18 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
   }, [intent]);
 
   const passAssignee = (c) => !fAssignee || fAssignee.length === 0 || fAssignee.includes(c.assignee);
-  const inTab = (c) => (tab === "mine" ? c.assignee === ME : tab === "under" ? false : tab === "agents" ? byAgent(c, null) : true) && passAssignee(c);
+  const inTab = (c) => (tab === "mine" ? isMine(c) : tab === "under" ? false : tab === "agents" ? byAgent(c, null) : true) && passAssignee(c);
   const groups = GROUPS.map((g) => {
     const rows = claims.filter((c) => c.group === g.key && inTab(c));
     return { ...g, rows, total: tab === "mine" || tab === "agents" || fAssignee ? rows.reduce((s, r) => s + r.amount, 0) : g.amount, count: tab === "mine" || tab === "agents" || fAssignee ? String(rows.length) : g.count };
   }).filter((g) => g.rows.length);
-  const mineList = claims.filter((c) => c.assignee === ME && !myGone.includes(c.id) && passAssignee(c));
+  const needRank = (c) => (c.work && c.work.state === "working" ? 1 : c.work && c.work.state !== "ready" ? 2 : 0); /* what needs you first, then agents still working */
+  const mineList = claims.filter((c) => isMine(c) && !myGone.includes(c.id) && passAssignee(c));
   const state = demo === "clear" ? (tab === "mine" ? "clear" : "live") : demo !== "live" ? demo : busy ? "loading" : (tab === "mine" ? mineList.length : groups.length) ? "live" : "empty";
   const rows = tab === "mine" ? mineList : groups.flatMap((g) => g.rows);
   /* the first claim in My Claims opens by default, and the next one opens when it is solved */
   const myGroups = [...GROUPS].sort((a, b) => (b.key === "g17") - (a.key === "g17")).map((g) => {
-    const rs = mineList.filter((c) => c.group === g.key);
+    const rs = mineList.filter((c) => c.group === g.key).map((c, i) => [c, i]).sort((a, b) => needRank(a[0]) - needRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
     return { ...g, rows: rs, total: rs.reduce((t, r) => t + r.amount, 0), count: String(rs.length) };
   }).filter((g) => g.rows.length);
   const firstG = tab === "mine" && myGroups.length ? myGroups[0] : null;
@@ -1831,6 +1942,11 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
       if (kb) setTimeout(() => { const el = document.querySelector(".mypanel") || document.querySelector(".mytbl tbody .exp .ibtn"); if (el) el.focus(); }, 150); }, 700);
   };
 
+  const decideAgent = (c, decision) => {
+    review([c.id], decision);
+    setLeaving((p) => new Set([...p, c.id]));
+    setTimeout(() => { onMyGone(c.id); setLeaving((p) => { const n = new Set(p); n.delete(c.id); return n; }); setSel((p) => { const n = new Set(p); n.delete(c.id); return n; }); }, 700);
+  };
   const toggle = (id) => setSel((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const toggleGroup = (g) => setSel((p) => { const n = new Set(p); const all = g.rows.every((r) => n.has(r.id)); g.rows.forEach((r) => (all ? n.delete(r.id) : n.add(r.id))); return n; });
   const toggleAll = () => setSel((p) => (rows.every((r) => p.has(r.id)) ? new Set() : new Set(rows.map((r) => r.id))));
@@ -1850,7 +1966,7 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
     <div className="clpage">
       <a className="skip" href="#claims-list" onClick={jumpToList}>Jump to claims list</a>
       <div className="cl-top">
-        <ClaimsTabs value={tab} onChange={setTab} notify={notify} withAgents={agentViews.length > 0} />
+        <ClaimsTabs value={tab} onChange={setTab} notify={notify} />
         <div className="cl-act">
           <ToggleButton icon="filter" label={filtersOpen ? "Hide filters" : "Show filters"} on={filtersOpen} dot={!filtersOpen && fAssignee !== null} onClick={() => setFiltersOpen(!filtersOpen)} />
           <ToggleButton icon="settings" label="Table settings" onClick={notify} />
@@ -1865,7 +1981,7 @@ function ClaimsPage({ notify, claims, agents, assign, review, editProposal, send
       {tab === "mine" ? (
         <MyClaimsTable leaving={leaving} state={state} groups={state === "live" ? myGroups : []} sel={sel} onToggle={toggle} onToggleGroup={toggleMyGroup} onToggleAll={toggleAll} dir={dir}
           gOpen={myOpen} onToggleGroupOpen={(k) => setMyOpen((o) => (o[k] ? {} : { [k]: true }))} open={rowOpen} onToggleOpen={toggleClaimOpen} step={myStep} onAccept={acceptStep} onRetry={() => setDemo("live")} onTableKey={onTableKey}
-          votes={votes} onVote={(k, v) => setVotes((p) => ({ ...p, [k]: p[k] === v ? null : v }))}
+          votes={votes} onVote={(k, v) => setVotes((p) => ({ ...p, [k]: p[k] === v ? null : v }))} activity={activity} onDecide={decideAgent} goAgent={goAgent}
           onAssignClick={(el, ids) => openAssign(el, ids, false)} notify={notify} allDone={myGone.length > 0} claims={claims} goneIds={myGone} onWorkable={() => setTab("workable")} />
       ) : (
         <ClaimsTable state={state} groups={state === "live" ? groups : []} sel={sel} open={open} tab={tab} dir={dir}
@@ -4700,11 +4816,12 @@ const RULE_AFTER = 5; /* approvals of the same kind of result, without changes, 
 /* Where the prototype starts, from the address.
    /claims: the Claims page, agents not set up and no onboarding first
    /hub: the Hub, agents already set up
-   / or /onboarding: the onboarding landing */
-const START = (() => { const p = (typeof window !== "undefined" ? window.location.pathname : "/").replace(/\/+$/, "").toLowerCase(); return p.endsWith("/claims") ? "claims" : p.endsWith("/hub") ? "hub" : "onboarding"; })();
+   /onboarding: the onboarding landing
+   / and /claims: the Claims page (the default for now) */
+const START = (() => { const p = (typeof window !== "undefined" ? window.location.pathname : "/").replace(/\/+$/, "").toLowerCase(); return p.endsWith("/hub") ? "hub" : p.endsWith("/onboarding") ? "onboarding" : "claims"; })();
 export default function App() {
   const [page, setPage] = useState(START === "claims" ? "claims" : "agents"); /* the address picks where the prototype starts */
-  const [navOff, setNavOff] = useState(false);
+  const [navOff, setNavOff] = useState(true); /* the sidebar starts collapsed to the icon rail */
   const [msg, setMsg] = useState("");
   const [agents, setAgents] = useState(SEED_AGENTS);
   const [seed] = useState(seedState);
@@ -4776,9 +4893,9 @@ export default function App() {
     const a = { id: "ag" + Date.now(), name: d.name, init: initials(d.name), description: d.description, instructions: d.instructions, context: d.context, rule: { ...d.rule, on: false }, paused: false };
     const ids = claims.filter((c) => c.status === "Full Denials" && !c.assignee).map((c) => c.id); /* only Full Denials nobody owns yet */
     setAgents((p) => [...p, a]); setChats((p) => [setupThread(a), ...p]);
-    if (ids.length) { const r = doAssign(claims, ids, a.id, { auto: true, agentIds: [...agentIds, a.id], now: Date.now(), reason: "Assigned when the agent was set up" }); setClaims(r.claims); setActivity((x) => [...r.events, ...x]); }
+    if (ids.length) { const r = doAssign(claims, ids, a.id, { auto: true, agentIds: [...agentIds, a.id], now: Date.now(), reason: "Assigned when the agent was set up", owner: ME }); setClaims(r.claims); setActivity((x) => [...r.events, ...x]); }
     setOffer({ ...o, stage: "done", agentId: a.id, name: a.name, docs: a.context.length }); /* the biller stays in the work list */
-    setClaimsJump({ agentId: a.id, n: Date.now() }); /* the Agent work view appears, filtered to the new agent */
+    setClaimsJump({ agentId: a.id, n: Date.now() }); /* the new agent's claims are already in My Claims: open the first one */
     setDockView(a.id); setDockOpen(true); /* and the column shows the new agent, with its set-up card */
   };
   const offerTasks = offer && offer.agentId ? claims.filter((c) => c.assignee === offer.agentId && c.work) : [];
@@ -4855,7 +4972,7 @@ export default function App() {
   const agentIds = agents.map((a) => a.id);
   const update = (id, patch) => setAgents((p) => p.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   const assign = (ids, assigneeId, auto = false, reason) => {
-    const r = doAssign(claims, ids, assigneeId, { auto, agentIds, now: Date.now(), reason });
+    const r = doAssign(claims, ids, assigneeId, { auto, agentIds, now: Date.now(), reason, owner: ME });
     setClaims(r.claims); setActivity((a) => [...r.events, ...a]);
   };
   const setRule = (agent, rule) => {
@@ -4945,14 +5062,15 @@ export default function App() {
       <style>{CSS}</style>
       <AgentGradient />
       <div className={"shell" + (navOff ? " navoff" : "")}>
-        <SideNav convo={obMode && ob.status !== "done" && ob.q1 ? { label: "Set up your team", on: page === "onboarding" && ob.stage === "A", onOpen: () => { setOb((s) => ({ ...s, status: "new", stage: "A" })); setPage("onboarding"); } } : null} setup={obSetUp} demo={{ persona, onPersona: setPersona, onRestart: restartOb, hidden: hidePersona, setup: obSetUp, onSetup: (v) => { if (v) { setObMode(true); setOb((s) => ({ ...s, status: "done" })); setChats([...SEED_CHATS, ...SEED_AGENTS.map(setupThread)]); setPage("agents"); } else restartOb(); } }} page={page} onGo={go} notify={notify} agents={agents} readyCounts={readyCounts} chats={chats} onNewChat={() => setPage("chat:new")} />
+        {navOff && <IconRail page={page} onGo={go} notify={notify} setup={obSetUp} convo={obMode && ob.status !== "done" && ob.q1 ? { label: "Set up your team", on: page === "onboarding" && ob.stage === "A", onOpen: () => { setOb((s) => ({ ...s, status: "new", stage: "A" })); setPage("onboarding"); } } : null} onExpand={() => setNavOff(false)} />}
+      <SideNav convo={obMode && ob.status !== "done" && ob.q1 ? { label: "Set up your team", on: page === "onboarding" && ob.stage === "A", onOpen: () => { setOb((s) => ({ ...s, status: "new", stage: "A" })); setPage("onboarding"); } } : null} setup={obSetUp} demo={{ persona, onPersona: setPersona, onRestart: restartOb, hidden: hidePersona, setup: obSetUp, onSetup: (v) => { if (v) { setObMode(true); setOb((s) => ({ ...s, status: "done" })); setChats([...SEED_CHATS, ...SEED_AGENTS.map(setupThread)]); setPage("agents"); } else restartOb(); } }} page={page} onGo={go} notify={notify} agents={agents} readyCounts={readyCounts} chats={chats} onNewChat={() => setPage("chat:new")} />
         <div className="rightcol">
           <TopBar navOff={navOff} onToggleNav={() => setNavOff(!navOff)} crumb={crumb} notify={notify} dock={dockOpen} onAgents={() => { setDockOpen(!dockOpen); setDockView(null); }} agentsBadge={dockBadge} />
           <div className="rc-body">
           <main className="canvas">
             {page === "onboarding" && <Onboarding key={persona} role={persona} st={ob} set={setOb} onSkip={() => { setObMode(true); setOb((s) => ({ ...s, status: "skipped" })); setPage("home"); notify("Okay. You can set up your agents any time from Home."); }} onFinish={() => { setOb((s) => ({ ...s, status: "done" })); setChats([obThread(OB_PERSONAS[persona] || OB_PERSONAS.biller, ob)]); setPage("agents"); }} />}
             {page === "prior-auth" && <PriorAuthPage notify={notify} over={paOver} step={paStep} onAccept={paAccept} />}
-            {page === "claims" && <ClaimsPage initialTab={claimsTab} onTabChange={setClaimsTab} onCreateAgent={() => { setBuilderSeed(null); setPage("agent:new"); }} agentViews={dockAgents} jump={claimsJump} notify={notify} claims={claims} agents={agents} assign={assign} review={review} editProposal={editProposal} sendChat={sendChat} myStep={myStep} onMyStep={(id, n) => setMyStep((p) => ({ ...p, [id]: n }))} myGone={myGone} onFullDenialsDone={onFullDenialsDone} onMyGone={(id) => setMyGone((p) => (p.includes(id) ? p : [...p, id]))} intent={intent} clearIntent={() => setIntent(null)} goAgent={(id) => setPage("agent:" + id)} />}
+            {page === "claims" && <ClaimsPage initialTab={claimsTab} onTabChange={setClaimsTab} onCreateAgent={() => { setBuilderSeed(null); setPage("agent:new"); }} agentViews={dockAgents} jump={claimsJump} activity={activity} notify={notify} claims={claims} agents={agents} assign={assign} review={review} editProposal={editProposal} sendChat={sendChat} myStep={myStep} onMyStep={(id, n) => setMyStep((p) => ({ ...p, [id]: n }))} myGone={myGone} onFullDenialsDone={onFullDenialsDone} onMyGone={(id) => setMyGone((p) => (p.includes(id) ? p : [...p, id]))} intent={intent} clearIntent={() => setIntent(null)} goAgent={(id) => setPage("agent:" + id)} />}
             {agent && <AgentPage key={agent.id} onEditAgent={() => setPage("agent-edit:" + agent.id)} onDuplicate={() => duplicateAgent(agent)} onDeleteAgent={() => removeAgent(agent)} onPause={() => togglePause(agent)} ruleTips={ruleTipsFor(agent.id)} rules={autoRules.filter((r) => r.agentId === agent.id)} onAddRule={(t) => addRule(agent.id, t)} onSkipRule={(t) => skipRule(agent.id, t)} onDropRule={(t) => dropRule(agent.id, t)} focus={focus} onFocused={() => setFocus(null)} pa={paPre} paStep={paStep} onPaAccept={paAccept} goPA={() => setPage("prior-auth")} gen={gen} onGen={genAct} agents={agents} cat={agentCat(agent, athelasTemplates())} threads={[...chats.filter((c) => c.agentId === agent.id && c.setup), ...chats.filter((c) => c.agentId === agent.id && !c.setup)]} onBack={() => setPage("agents")} onOpenThread={(id) => setPage("chat:" + id)} onNewThread={(a) => setPage("chat:new:" + a.id)} skills={skillsFor(agent)} pickSkills={availableSkills} onManageSkills={() => goTools("skills")} agent={agent} claims={claims} activity={activity} onUpdate={(patch) => update(agent.id, patch)} onRule={(r) => setRule(agent, r)} onApprove={(ids) => review(ids, "approved")} onReview={review} onEdit={editProposal} onChat={sendChat} dir={dir} goClaims={goClaims} notify={notify} />}
             {page === "home" && <AppHome role={persona} setUp={obSetUp} onStart={() => { setOb((s) => ({ ...s, status: "new" })); setPage("onboarding"); }} onHub={() => setPage("agents")} />}
             {page === "agents" && !obSetUp && <ObEmptyHome role={persona} onStart={() => { setOb((s) => ({ ...s, status: "new" })); setPage("onboarding"); }} />}
@@ -5018,7 +5136,7 @@ font-family:'Geist',system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--fg
 .sfoot{display:flex;align-items:center;height:36px;flex:none;gap:4px}
 .avatar{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:500;background:var(--avatar-bg);color:var(--on-accent)}
 .rightcol{display:flex;flex-direction:column;min-width:0;min-height:0;padding:0 8px 8px 0}
-.navoff .rightcol{padding-left:8px}
+.navoff .rightcol{padding-left:0}
 
 /* top bar */
 .hdr{display:flex;align-items:center;justify-content:space-between;padding:4px 0;position:relative;height:36px;flex:none}
@@ -5206,6 +5324,23 @@ button.st-more{cursor:pointer}button.st-more:hover{background:var(--d10)}
 .vbtn.note{color:var(--fg2)}.vbtn.note:hover{color:var(--fg-accent)}
 .st-chg{font-size:12px}.st-chip{font-size:12px;min-height:22px;line-height:20px}
 .st-chip.st-more{background:transparent;box-shadow:inset 0 0 0 1px var(--bst);gap:2px;padding:0 6px 0 8px}.st-chip.st-more svg{transition:transform .12s}.st-chip.st-more svg.up{transform:rotate(180deg)}
+/* My Claims expanded claim: the open row and its panel share one light blue (#f6f8ff); the columns are unchanged and the action cards are white */
+.mytbl tr.clrow.open td{background-color:#f6f8ff;border-bottom:1px solid #c4c4c4}
+.mytbl tr.myctx td{background-color:#f6f8ff}
+.mytbl .mypanel{background:#f6f8ff}
+.mytbl .st-card,.mytbl .st-card.slim{background:#fff}
+.mytbl .st:not(:last-child)::before{background:rgba(17,50,238,.2)}
+/* agent-worked claim in My Claims */
+.awp .aw-log{list-style:none;margin:2px 0 0;padding:0}
+.awp .aw-log li{display:flex;gap:8px;align-items:baseline;line-height:21px;color:#5c5c5c}
+.awp .aw-log li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:#b9c4fb;transform:translateY(-1px)}
+.awp .aw-log small{color:var(--fg2);font-size:12px;margin-left:auto;white-space:nowrap;padding-left:8px}
+.awp .aw-find{margin-top:8px}
+.awp .aw-log + h3,.awp .aw-find + h3,.awp p + h3{margin-top:16px}
+.awp .aw-open{margin-top:12px}
+.awp .aw-act + .aw-act{margin-top:12px;padding-top:12px;border-top:1px solid var(--bs)}
+.awp .aw-act p{margin:0}.awp .aw-act .st-chg{margin-top:6px;padding-bottom:0}
+.awp .st-card .cp-src{margin-top:12px}
 .empty.err{color:var(--fg2)}.empty.err .err-ic{width:40px;height:40px;border-radius:50%;background:var(--danger-sub);color:var(--danger);display:grid;place-items:center}
 .skip{position:absolute;left:12px;top:-48px;z-index:30;height:32px;display:inline-flex;align-items:center;padding:0 12px;border-radius:var(--r-soft);background:var(--base);color:var(--fg-accent);box-shadow:0 0 0 2px var(--accent),0 4px 12px rgba(0,0,0,.12);text-decoration:none}
 .skip:focus{top:8px}
@@ -5287,7 +5422,7 @@ button.st-more{cursor:pointer}button.st-more:hover{background:var(--d10)}
 
 /* claim ids, work labels, filter on toggle */
 .idlink{border:0;background:transparent;padding:0;color:var(--fg2);font:inherit;cursor:pointer}.idlink:hover{color:var(--fg-accent);text-decoration:underline;text-underline-offset:2px}
-.stcell{display:inline-flex;align-items:center}
+.stcell{display:inline-flex;align-items:center;gap:8px}
 .wlink{border:0;background:transparent;padding:0;display:inline-flex;cursor:pointer;margin-left:8px}
 .wtag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:var(--r-semi);font-size:12px;font-weight:500;white-space:nowrap}
 .wtag.working{background:var(--neutral-sub);color:var(--fg2)}.wtag.ready{background:var(--info-sub);color:var(--info)}
@@ -6996,6 +7131,29 @@ button.st-more{cursor:pointer}button.st-more:hover{background:var(--d10)}
 .onb-done .cmsg-acts{margin-top:12px;padding-top:12px;border-top:1px solid var(--bs)}
 @media (prefers-reduced-motion:no-preference){.tm-r{animation:onb-rise .36s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i, 0) * 60ms + 100ms)}.tm-d{animation:onb-rise .25s ease-out}}
 @media (max-width:760px){.tm-row{grid-template-columns:36px minmax(0,1fr) auto}.tm-how{grid-column:2;justify-self:start;padding-left:0}.tm-d{margin-left:14px}}
+/* the collapsed sidebar: an icon rail */
+.shell.navoff{grid-template-columns:60px minmax(0,1fr)}
+.rail{display:none}
+.navoff .rail{display:flex;flex-direction:column;align-items:center;min-height:0;padding:10px 0 10px}
+.rail-logo{flex:none;width:40px;height:40px;display:grid;place-items:center;border:0;background:transparent;border-radius:10px;color:var(--fg1);cursor:pointer;margin-bottom:6px}
+.rail-logo:hover{background:var(--d5)}
+.rail-scroll{flex:1;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:center;scrollbar-width:none}
+.rail-scroll::-webkit-scrollbar{display:none}
+.rail ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:2px}
+.rail-g{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%}
+.rail-div{width:28px;height:1px;background:var(--bst);margin:12px 0 8px}
+.rail-gh{width:40px;height:30px;display:grid;place-items:center;color:var(--fg3);opacity:.7}
+.rail-i{position:relative;width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--fg2);cursor:pointer;transition:background-color .12s,color .12s}
+.rail-i:hover{background:var(--d5);color:var(--fg1)}
+.rail-i.on{background:var(--accent-sub);color:var(--fg-accent)}
+.rail-i:focus-visible,.rail-logo:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.rail-dot{position:absolute;top:6px;right:5px;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 2px var(--tonal)}
+.rail-dot.peach{background:var(--dot-peach)}.rail-dot.blue{background:var(--dot-blue)}
+.rail-badge{position:absolute;top:3px;right:1px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#b3261e;color:#fff;font-size:10px;font-weight:600;display:grid;place-items:center;box-shadow:0 0 0 2px var(--tonal)}
+.rail-foot{flex:none;display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:8px}
+.rail-i.imp{background:var(--imp-bg);color:var(--fg1)}
+/* names on hover and focus */
+.rail-tip{position:fixed;left:62px;transform:translateY(-50%);white-space:nowrap;padding:4px 8px;border-radius:6px;background:var(--toast-bg);color:var(--toast-fg);font-size:12px;font-weight:500;pointer-events:none;z-index:60;box-shadow:0 4px 12px rgba(0,0,0,.18)}
 .am-b .ext-sec{margin-bottom:6px}.am-b .ext-gh{margin-top:6px}
 .am-b .hx-item:last-child{border-bottom:0}
 .am-s{display:flex;align-items:center;gap:8px;height:32px;margin:0 20px 8px;padding:0 10px;border-radius:8px;background:var(--d5);color:var(--fg1)}
