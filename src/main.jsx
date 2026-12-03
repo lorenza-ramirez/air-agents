@@ -2,8 +2,8 @@ import React, { Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 
 /* The latest prototype (Home 3) answers these addresses:
-     /onboarding  the onboarding landing (also /)
-     /claims      the Claims page, agents not set up, no onboarding first
+     /onboarding  the onboarding landing
+     / and /claims  the Claims page, agents not set up (the default for now)
      /hub         the Hub, agents already set up
    Older versions are still there with ?v= in the address:
      ?v=2, ?v=1, and ?v=claims for the Claims prototype the others started from */
